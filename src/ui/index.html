@@ -3,13 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Sun Plugin</title>
+    <title>SUN Plugin</title>
   </head>
-  <body class="bg-background text-foreground antialiased selection:bg-primary selection:text-primary-foreground">
+  <body>
+    <!-- Browser preview (npm run dev). Inside Premiere the panel loads cep/index.html instead. -->
     <div id="root"></div>
-    <!-- The CEP host script needs to be injected if needed, but usually we just include our host-bridge.js -->
-    <script src="host-bridge.js"></script>
-    <script src="CSInterface.js"></script>
     <script type="module" src="./src/main.jsx"></script>
   </body>
 </html>

@@ -1,15 +1,18 @@
 #!/usr/bin/env node
 "use strict";
 /**
- * Build script — assembles the CEP extension into a ready-to-install package.
+ * Assemble the CEP extension.
  *
- * Usage:
- *   node tools/build-cep.js              Build the extension to build/com.sunplugin.premiere/
- *   node tools/build-cep.js --install    Build and copy to the CEP extensions directory
- *   node tools/build-cep.js --installer  Build and run Inno Setup to produce the .exe
+ *   node tools/build-cep.js              build/com.sun.plugin (run `vite build` after, or use `npm run build`)
+ *   node tools/build-cep.js --install    copy the build into Premiere's extensions folder and
+ *                                        unpack the asset pack into Documents/Sun Plugin/Library
+ *   node tools/build-cep.js --installer  compile installer/SunPlugin.iss with Inno Setup
+ *   --skip-build                         reuse the existing build folder
  *
- * The output directory is a complete, self-contained CEP extension that can be
- * dropped into %APPDATA%\Adobe\CEP\extensions\ or packaged with Inno Setup.
+ * The extension folder holds the panel, the host scripts and the two helper
+ * programs (ffmpeg, yt-dlp). The asset pack is NOT copied into the extension:
+ * the installer (and --install) put it straight into the user's Documents so
+ * projects keep working when the plugin is updated.
  */
 
 const fs = require("fs");
@@ -17,203 +20,92 @@ const path = require("path");
 const { execSync } = require("child_process");
 
 const ROOT = path.resolve(__dirname, "..");
-const CEP_SRC = path.join(ROOT, "cep");
 const BUILD = path.join(ROOT, "build", "com.sun.plugin");
-
+const PACK = path.join(ROOT, "pack");
 const EXTENSION_ID = "com.sun.plugin";
-
-/* ---------------------------------------------------------------- helpers */
-
-function clean(dir) {
-    if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
-}
-
-function ensureDir(dir) {
-    fs.mkdirSync(dir, { recursive: true });
-}
-
-function copyFile(src, dest) {
-    ensureDir(path.dirname(dest));
-    fs.copyFileSync(src, dest);
-}
-
-function copyDir(src, dest, exclude = []) {
-    ensureDir(dest);
-    for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
-        if (exclude.includes(entry.name)) continue;
-        const s = path.join(src, entry.name);
-        const d = path.join(dest, entry.name);
-        if (entry.isDirectory()) {
-            copyDir(s, d, exclude);
-        } else {
-            copyFile(s, d);
-        }
-    }
-}
-
-function countFiles(dir) {
-    let count = 0;
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        if (entry.isDirectory()) count += countFiles(path.join(dir, entry.name));
-        else count++;
-    }
-    return count;
-}
-
-/* ------------------------------------------------------------------ build */
-
 const args = process.argv.slice(2);
 
-if (!args.includes("--skip-build")) {
-    console.log("=== Sun Plugin CEP Build ===\n");
+const clean = (dir) => { if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true }); };
+const ensureDir = (dir) => fs.mkdirSync(dir, { recursive: true });
+function copyDir(src, dest) {
+    ensureDir(dest);
+    let n = 0;
+    for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+        const s = path.join(src, entry.name), d = path.join(dest, entry.name);
+        if (entry.isDirectory()) n += copyDir(s, d);
+        else { fs.copyFileSync(s, d); n++; }
+    }
+    return n;
+}
 
-    // 1. Clean previous build
-    console.log("1. Cleaning build directory...");
+/** ffmpeg is copied from the machine doing the build; yt-dlp is fetched once into vendor/bin. */
+function locateFfmpeg() {
+    const local = path.join(ROOT, "vendor", "bin", "ffmpeg.exe");
+    if (fs.existsSync(local)) return local;
+    try {
+        const found = execSync(process.platform === "win32" ? "where ffmpeg" : "which ffmpeg", { stdio: ["ignore", "pipe", "ignore"] }).toString().split(/\r?\n/)[0].trim();
+        if (found && fs.existsSync(found)) return found;
+    } catch (e) { /* not on PATH */ }
+    return null;
+}
+
+if (!args.includes("--skip-build")) {
+    console.log("=== SUN Plugin build ===\n");
+    // Keep the Vite output if it is already there; everything else is refreshed.
+    const keep = ["sun-app.js", "sun-app.css"].map((f) => [f, fs.existsSync(path.join(BUILD, f)) ? fs.readFileSync(path.join(BUILD, f)) : null]);
     clean(BUILD);
     ensureDir(BUILD);
+    for (const [f, data] of keep) if (data) fs.writeFileSync(path.join(BUILD, f), data);
 
-// 2. Copy CEP-specific files (manifest, CSInterface, host bridge, etc.)
-console.log("2. Copying CEP extension files...");
-copyDir(CEP_SRC, BUILD);
+    console.log("1. Panel shell, manifest and host scripts");
+    copyDir(path.join(ROOT, "cep"), BUILD);
+    fs.copyFileSync(path.join(ROOT, "package.json"), path.join(BUILD, "package.json"));
 
-// 3. (UI is now built by Vite, so we skip copying panel files here)
+    console.log("2. Icons");
+    const icons = path.join(ROOT, "assets", "branding", "icons");
+    ensureDir(path.join(BUILD, "icons"));
+    for (const f of fs.readdirSync(icons)) if (f.endsWith(".png")) fs.copyFileSync(path.join(icons, f), path.join(BUILD, "icons", f));
 
-// Copy preview index for fallback
-if (fs.existsSync(path.join(ROOT, "src", "ui", "index-preview.json"))) {
-    copyFile(
-        path.join(ROOT, "src", "ui", "index-preview.json"),
-        path.join(BUILD, "index-preview.json")
-    );
+    console.log("3. Helper programs (ffmpeg, yt-dlp)");
+    const bin = path.join(BUILD, "bin");
+    ensureDir(bin);
+    const ff = locateFfmpeg();
+    if (ff) fs.copyFileSync(ff, path.join(bin, "ffmpeg.exe")); else console.warn("   ! ffmpeg not found: text rendering will need ffmpeg on PATH");
+    const yt = path.join(ROOT, "vendor", "bin", "yt-dlp.exe");
+    if (fs.existsSync(yt)) fs.copyFileSync(yt, path.join(bin, "yt-dlp.exe")); else console.warn("   ! vendor/bin/yt-dlp.exe not found: the downloader will be disabled");
+
+    const templates = path.join(ROOT, "assets", "templates");
+    if (fs.existsSync(templates)) { console.log("4. Project templates"); copyDir(templates, path.join(BUILD, "templates")); }
+
+    console.log("\nBuild folder ready: build/com.sun.plugin\n");
 }
-
-// 4. Copy source tree (core, adapters — but not dev-ingestor for production)
-console.log("4. Copying source modules...");
-const srcDest = path.join(BUILD, "src");
-
-// Copy src/index.js
-copyFile(path.join(ROOT, "src", "index.js"), path.join(srcDest, "index.js"));
-
-// Copy src/core/
-copyDir(path.join(ROOT, "src", "core"), path.join(srcDest, "core"));
-
-// Copy src/adapters/
-copyDir(path.join(ROOT, "src", "adapters"), path.join(srcDest, "adapters"));
-
-// Copy src/dev-ingestor/ (optional — the feature flag controls activation)
-if (fs.existsSync(path.join(ROOT, "src", "dev-ingestor"))) {
-    copyDir(path.join(ROOT, "src", "dev-ingestor"), path.join(srcDest, "dev-ingestor"));
-}
-
-// 5. Copy config
-console.log("5. Copying config...");
-copyDir(path.join(ROOT, "config"), path.join(BUILD, "config"));
-
-// 6. Copy package.json (for metadata)
-copyFile(path.join(ROOT, "package.json"), path.join(BUILD, "package.json"));
-
-// 7. Copy icons
-console.log("6. Copying icons...");
-const iconsDir = path.join(ROOT, "assets", "branding", "icons");
-const destIcons = path.join(BUILD, "icons");
-ensureDir(destIcons);
-for (const file of fs.readdirSync(iconsDir)) {
-    if (file.endsWith(".png")) {
-        copyFile(path.join(iconsDir, file), path.join(destIcons, file));
-    }
-}
-
-// Done
-const fileCount = countFiles(BUILD);
-console.log(`\n✓ Build complete: ${fileCount} files in build/com.sunplugin.premiere/\n`);
-
-}
-
-/* ------------------------------------------------------- optional actions */
 
 if (args.includes("--install")) {
-    const cepDir = path.join(
-        process.env.APPDATA || "",
-        "Adobe", "CEP", "extensions", EXTENSION_ID
-    );
-    console.log(`Installing to ${cepDir} ...`);
+    const cepDir = path.join(process.env.APPDATA || "", "Adobe", "CEP", "extensions", EXTENSION_ID);
+    console.log(`Installing extension to ${cepDir}`);
     clean(cepDir);
     copyDir(BUILD, cepDir);
-    console.log("✓ Installed. Restart Premiere Pro to load the extension.\n");
 
-    // Enable debug mode (for unsigned extensions)
-    enableDebugMode();
+    if (fs.existsSync(path.join(PACK, "pack.json"))) {
+        const lib = path.join(require("os").homedir(), "Documents", "Sun Plugin", "Library");
+        console.log(`Unpacking asset pack to ${lib}`);
+        clean(lib);
+        console.log(`   ${copyDir(PACK, lib)} files`);
+    } else console.warn("No pack found. Run `npm run pack` first.");
+
+    for (const v of [9, 10, 11, 12]) {
+        try { execSync(`reg add "HKCU\\Software\\Adobe\\CSXS.${v}" /v PlayerDebugMode /t REG_SZ /d 1 /f`, { stdio: "pipe" }); } catch (e) { /* version not present */ }
+    }
+    console.log("Installed. Restart Premiere Pro, then open Window > Extensions > SUN Plugin.\n");
 }
 
 if (args.includes("--installer")) {
-    console.log("Building installer with Inno Setup...\n");
-    const issFile = path.join(ROOT, "installer", "SunPlugin.iss");
-    if (!fs.existsSync(issFile)) {
-        console.error("ERROR: installer/SunPlugin.iss not found.");
-        process.exit(1);
-    }
-
-    // Try common Inno Setup paths
-    const isccPaths = [
-        "C:\\Program Files (x86)\\Inno Setup 7\\ISCC.exe",
-        "C:\\Program Files\\Inno Setup 7\\ISCC.exe",
-        "C:\\Program Files (x86)\\Inno Setup 6\\ISCC.exe",
-        "C:\\Program Files\\Inno Setup 6\\ISCC.exe",
-        "C:\\Program Files (x86)\\Inno Setup 5\\ISCC.exe",
-    ];
-
-    let iscc = null;
-    for (const p of isccPaths) {
-        if (fs.existsSync(p)) { iscc = p; break; }
-    }
-
-    if (!iscc) {
-        // Try PATH
-        try {
-            execSync("ISCC /?" , { stdio: "pipe" });
-            iscc = "ISCC";
-        } catch (e) {
-            console.error("ERROR: Inno Setup not found. Install it from https://jrsoftware.org/isinfo.php");
-            process.exit(1);
-        }
-    }
-
-    try {
-        console.log(`Using: ${iscc}`);
-        execSync(`"${iscc}" "${issFile}"`, { stdio: "inherit", cwd: ROOT });
-        console.log("\n✓ Installer built successfully!\n");
-
-        // Check where it was output
-        const outputDir = path.join(ROOT, "installer", "Output");
-        if (fs.existsSync(outputDir)) {
-            const files = fs.readdirSync(outputDir).filter(f => f.endsWith(".exe"));
-            for (const f of files) {
-                console.log(`  → ${path.join(outputDir, f)}`);
-            }
-        }
-    } catch (e) {
-        console.error("ERROR: Inno Setup compilation failed.");
-        process.exit(1);
-    }
-}
-
-/* --------------------------------------------------- debug mode registry */
-
-function enableDebugMode() {
-    console.log("Setting PlayerDebugMode registry keys...");
-    const versions = [9, 10, 11, 12];
-    for (const v of versions) {
-        try {
-            execSync(
-                `reg add "HKCU\\Software\\Adobe\\CSXS.${v}" /v PlayerDebugMode /t REG_SZ /d 1 /f`,
-                { stdio: "pipe" }
-            );
-        } catch (e) {
-            // Ignore — not all versions may be present.
-        }
-    }
-    console.log("✓ Debug mode enabled for CSXS 9–12.\n");
-}
-
-if (args.includes("--debug")) {
-    enableDebugMode();
+    const iss = path.join(ROOT, "installer", "SunPlugin.iss");
+    const iscc = ["C:\\Program Files (x86)\\Inno Setup 7\\ISCC.exe", "C:\\Program Files\\Inno Setup 7\\ISCC.exe", "C:\\Program Files (x86)\\Inno Setup 6\\ISCC.exe", "C:\\Program Files\\Inno Setup 6\\ISCC.exe"].find((p) => fs.existsSync(p));
+    if (!iscc) { console.error("Inno Setup not found. Install it from https://jrsoftware.org/isinfo.php"); process.exit(1); }
+    if (!fs.existsSync(path.join(PACK, "pack.json"))) { console.error("No asset pack. Run `npm run pack` first."); process.exit(1); }
+    console.log(`Compiling installer with ${iscc}\n`);
+    try { execSync(`"${iscc}" "${iss}"`, { stdio: "inherit", cwd: ROOT }); }
+    catch (e) { console.error("Inno Setup failed."); process.exit(1); }
+    for (const f of fs.readdirSync(path.join(ROOT, "installer", "Output"))) if (f.endsWith(".exe")) console.log(`\nInstaller: installer/Output/${f}`);
 }

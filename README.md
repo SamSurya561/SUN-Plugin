@@ -1,75 +1,94 @@
 # SUN Plugin
 
-An advanced, modern asset library and workflow toolkit for Adobe Premiere Pro. Bring all your assets—MOGRTs, SFX, LUTs, Overlays, and more—into a single, unified interface that lives directly inside Premiere Pro.
+An editing toolkit that lives inside Adobe Premiere Pro, built for short-form video (Reels, TikTok, Shorts): a bundled asset library, animated text you design in the panel, motion presets, platform safe-zone guides, one-click editing shortcuts and a link downloader.
 
-```
-  MOGRTs · SFX · LUTs · Transitions · Overlays · Presets · Captions · Guides
-  Live MOGRT Editing · Custom Folders · Drag & Drop · Offline First
-```
+## What is in the panel
 
----
-
-## 🌟 Key Features
-
-### Native MOGRT Parameter Editing (Live Sync)
-You no longer have to leave the plugin to edit templates. Use the **Edit** tab to read the active clip from your Premiere Pro timeline, and customize text, colors, sliders, and checkboxes directly inside the SUN Plugin UI with real-time syncing.
-
-### Custom User Folders (Collections)
-Take full control of your library organization. Create custom folders in the left sidebar, rename/delete them, and import assets directly into specific folders for project-based organization.
-
-### Drag & Drop Timeline Insertion
-Drag assets from the SUN Plugin grid directly into the Premiere Pro timeline. Visual drag ghosts let you know exactly what asset is being placed.
-
-### Clean, Modern UI
-Built with React 18, Tailwind CSS, and a Shadcn-inspired dark theme. It features an ultra-dark zinc palette, warm amber/orange accent gradients, glassmorphism elements, and rounded UI components that look beautiful on any screen.
-
-### Lightning Fast Native Imports
-Ingest your personal library of assets instantly using a native OS file picker. Absolutely no UI freezing when importing large batches.
-
-### Fully Offline
-The SUN Plugin never needs the internet to operate. Your assets are stored locally, and search, filtering, and insertion happen in milliseconds.
-
----
-
-## 🚀 Installation
-
-1. Navigate to the **Releases** tab on GitHub.
-2. Download the latest `SUNPluginSetup.exe` installer.
-3. Run the installer (Make sure Premiere Pro is closed).
-4. Open Adobe Premiere Pro.
-5. In the top menu, go to **Window > Extensions > SUN Plugin**.
-
----
-
-## 🛠 Asset Types Supported
-
-| Category | Insertion Method |
+| Tab | What it does |
 |---|---|
-| **MOGRT / Templates** | Directly on Timeline (Live Editable) |
-| **SFX / Music** | Added to active Audio Track |
-| **LUTs / Color Presets** | Instantly applied to selected clips via Lumetri Color |
-| **Overlays / Video / Image** | Added to active Video Track |
-| **Effect Presets (.prfpset)** | Import supported for organization; manual drag from Effects panel required by Adobe |
+| **Library** | About 600 bundled assets: sound effects, elements (arrows, scribbles, badges, bubbles, icons, frames, animated stickers), overlays (light leaks, bokeh, film grain, dust, particles, VHS), transitions, backgrounds and LUTs. Search, favorites, recents, and **My Assets** for your own files. |
+| **Text** | Design animated text with a live preview: font, size, color or gradient, border, shadow/glow, background box, position, scale, rotation, in/out animation by line, word or letter, overshoot, bounce or a custom bezier curve. **Add to timeline** renders a transparent clip at sequence resolution. |
+| **Motion** | Animate the selected clips: slide, pop, zoom, spin, drop, fade, with overshoot (amplitude, frequency, decay) or a custom curve; shake, pulse, float, wiggle and punch-zoom effects; and "apply curve to my keyframes". |
+| **Guides** | Instagram Reels, TikTok and YouTube Shorts overlays showing the app's interface and safe zone, feed crops, and custom composition guides. Apply, hide/show and remove from the panel. |
+| **Tools** | Adjustment layer over the selected clips (or one per clip, whole sequence, in/out range, at playhead), nest and unnest, fill/fit/center/reset, duplicate above, cut all tracks at playhead, and a live editor for Motion Graphics templates. |
+| **Download** | Paste a YouTube, Instagram, TikTok or direct link to save video, audio or an image. Choose the folder, and optionally import into the project or place on the timeline. |
 
----
+Everything the plugin adds to the timeline goes into **empty space**: a track with nothing in that time range, creating a new track when needed. Existing clips and audio are never overwritten. Dragging an asset from the Library works too; Premiere then places it where you drop it.
 
-## 🗂 Library Architecture
+## Install
 
-The core of SUN Plugin does not care where an asset came from. An asset is simply a row in a lightning-fast local JSON database with a file beside it. 
+1. Close Premiere Pro.
+2. Run `SUNPluginSetup.exe`. It installs the extension and unpacks the asset pack to `Documents\Sun Plugin\Library`. Nothing else needs to be downloaded.
+3. Open Premiere Pro and choose **Window > Extensions > SUN Plugin**.
 
-Your library lives entirely separate from the plugin's install directory, ensuring your assets are never lost during plugin updates.
+The installer contains everything, so it can be shared as a single file. Windows only for now (the helper programs are Windows builds).
 
----
+## Things to know
 
-## 💻 Tech Stack
-* **UI**: React 18, Tailwind CSS, Vite
-* **Host**: Adobe CEP (Common Extensibility Platform) / Node.js
-* **Engine**: Adobe ExtendScript (`.jsx`) for Premiere Pro interactions
+- **Text clips** are rendered video (ProRes 4444 with alpha), not live text. To change one, select it on the timeline, open the Text tab and press **Edit**, adjust, then **Update clip**.
+- **Adjustment layers**: Premiere has no scripting call to create one from nothing. The first time, make one with **File > New > Adjustment Layer**; SUN then saves a template and brings it into every later project by itself.
+- **Guides** are ordinary clips on the top track. Hide or remove them before exporting.
+- **Unnest** restores the inner clips with their position, scale, rotation, opacity and blend mode. Other effects stay inside the nested sequence.
+- **LUTs** are applied through Lumetri Color on the selected clips. If Premiere refuses the script, the message tells you where to pick the file by hand.
+- **Shortcuts** (Shift+A, Shift+N, Shift+U, Shift+C) work while the panel has keyboard focus.
+- **Downloads**: only download media you own or are allowed to use. Private or login-only posts cannot be fetched.
+- Safe zones follow the published creator guidelines for a 1080×1920 frame; apps move their interface between versions, so leave some margin.
 
----
+## Where files live
 
-## 📥 Download
+```
+Documents\Sun Plugin\
+  Library\     bundled pack (replaced on update)
+  My Assets\   your own imports
+  Renders\     text clips rendered by the plugin (+ a .sun.json design file each)
+  Guides\      generated guide images
+  Downloads\   default download folder
+  Templates\   saved adjustment-layer template
+  state.json   favorites, recents, saved styles and curves, preferences
+```
 
-Ready to get started? Download the latest installer from the GitHub Releases page:
+Uninstalling removes the extension only; this folder stays because your projects reference it.
 
-**[👉 Download Latest Release (v0.5.0) 👈](https://github.com/SamSurya561/SUN-Plugin/releases/latest)**
+## Development
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Opens the panel in a browser at http://localhost:4317 with a stand-in host, so the interface, previews and text engine can be worked on without Premiere.
+
+```bash
+npm run pack
+```
+
+Generates the asset pack into `pack/` (needs ffmpeg and Chrome or Edge). All assets are made by code: sounds are synthesized, visuals are drawn on a canvas, so the pack is original and free to redistribute.
+
+```bash
+npm run install:local
+```
+
+Builds, installs the extension for the current user and unpacks the pack.
+
+```bash
+npm run installer
+```
+
+Builds `installer/Output/SUNPluginSetup.exe` (needs Inno Setup). Put `yt-dlp.exe` in `vendor/bin/` first; ffmpeg is copied from `vendor/bin/` or from PATH.
+
+With Premiere running, `node tools/ppro-eval.js "sunHost.status()"` runs JavaScript inside the live panel and `node tools/dev-sync.js` reloads the ExtendScript.
+
+`npm run mogrts` builds optional After Effects title templates (needs After Effects; not yet run or verified).
+
+### Layout
+
+```
+cep/                 panel shell, manifest, host-bridge.js (Node side), jsx/premiere.jsx (ExtendScript)
+src/ui/src/          React UI: tabs/, components/, engine/ (easing, text, motion, guides)
+tools/               pack generator, build, installer and live-test helpers
+installer/           Inno Setup script
+src/core, src/dev-ingestor   earlier library engine; only its sound and LUT generators are still used, by the pack generator
+```

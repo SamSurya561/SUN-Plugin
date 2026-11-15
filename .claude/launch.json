@@ -3,8 +3,8 @@
   "configurations": [
     {
       "name": "sun-panel",
-      "runtimeExecutable": "node",
-      "runtimeArgs": ["tools/preview-server.js"],
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
       "port": 4317
     }
   ]
