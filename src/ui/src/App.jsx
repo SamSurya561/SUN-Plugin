@@ -75,6 +75,39 @@ export default function App() {
     return () => document.removeEventListener("scroll", pin, true);
   }, []);
 
+  // Rows of chips scroll sideways: with the mouse wheel, or by dragging them.
+  useEffect(() => {
+    const rowOf = (el) => { const r = el && el.closest ? el.closest(".chips:not(.wrap)") : null; return r && r.scrollWidth > r.clientWidth + 1 ? r : null; };
+    const wheel = (e) => {
+      const r = rowOf(e.target);
+      if (!r || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      r.scrollLeft += e.deltaY;
+    };
+    let drag = null;
+    const down = (e) => { const r = rowOf(e.target); if (r && e.button === 0) drag = { r, x: e.clientX, left: r.scrollLeft, moved: false }; };
+    const move = (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x;
+      if (Math.abs(dx) > 4) drag.moved = true;
+      if (drag.moved) { drag.r.scrollLeft = drag.left - dx; drag.r.classList.add("dragging"); }
+    };
+    const up = () => { if (drag) { const d = drag; setTimeout(() => d.r.classList.remove("dragging"), 0); if (!d.moved) drag = null; else setTimeout(() => { drag = null; }, 0); } };
+    const click = (e) => { if (drag && drag.moved) { e.preventDefault(); e.stopPropagation(); drag = null; } };
+    document.addEventListener("wheel", wheel, { passive: false });
+    document.addEventListener("pointerdown", down);
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+    document.addEventListener("click", click, true);
+    return () => {
+      document.removeEventListener("wheel", wheel);
+      document.removeEventListener("pointerdown", down);
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("click", click, true);
+    };
+  }, []);
+
   // First launch after a manual install: unpack the bundled assets.
   useEffect(() => {
     let shown = false;

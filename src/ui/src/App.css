@@ -442,3 +442,7 @@ button.item.on svg { color: var(--acc); }
 .mini.ab b.a, .abclip.a { background: linear-gradient(135deg, var(--acc-hi), var(--acc2)); }
 .mini.ab b.b, .abclip.b { background: linear-gradient(135deg, #7dd3fc, #6366f1); }
 .abclip { font-size: 22px; }
+
+.chips:not(.wrap) { cursor: grab; }
+.chips.dragging { cursor: grabbing; scroll-behavior: auto; }
+.chips.dragging .chip { pointer-events: none; }

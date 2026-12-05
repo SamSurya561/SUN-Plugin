@@ -69,10 +69,10 @@ export function buildPresetData(p, fps) {
 export const KEY_TRANSITIONS = [
   { name: "Zoom Punch", half: 0.22, a: { scale: 0.6, blur: 40 }, b: { scale: 0.6, blur: 40 } },
   { name: "Zoom Through", half: 0.28, a: { scale: 1.6, blur: 60, fade: 1 }, b: { scale: -0.3, blur: 30 } },
-  { name: "Whip Left", half: 0.18, a: { pos: [-1, 0], dblur: 160, dir: 90 }, b: { pos: [1, 0], dblur: 160, dir: 90 } },
-  { name: "Whip Right", half: 0.18, a: { pos: [1, 0], dblur: 160, dir: 90 }, b: { pos: [-1, 0], dblur: 160, dir: 90 } },
-  { name: "Whip Up", half: 0.18, a: { pos: [0, -1], dblur: 160, dir: 0 }, b: { pos: [0, 1], dblur: 160, dir: 0 } },
-  { name: "Whip Down", half: 0.18, a: { pos: [0, 1], dblur: 160, dir: 0 }, b: { pos: [0, -1], dblur: 160, dir: 0 } },
+  { name: "Whip Left", half: 0.18, a: { pos: [-1, 0], dblur: 90, dir: 90 }, b: { pos: [1, 0], dblur: 90, dir: 90 } },
+  { name: "Whip Right", half: 0.18, a: { pos: [1, 0], dblur: 90, dir: 90 }, b: { pos: [-1, 0], dblur: 90, dir: 90 } },
+  { name: "Whip Up", half: 0.18, a: { pos: [0, -1], dblur: 90, dir: 0 }, b: { pos: [0, 1], dblur: 90, dir: 0 } },
+  { name: "Whip Down", half: 0.18, a: { pos: [0, 1], dblur: 90, dir: 0 }, b: { pos: [0, -1], dblur: 90, dir: 0 } },
   { name: "Spin", half: 0.3, a: { rot: 140, scale: 0.6, blur: 30 }, b: { rot: -140, scale: 0.6, blur: 30 } },
   { name: "Blur Cut", half: 0.25, a: { blur: 70 }, b: { blur: 70 } },
   { name: "Dip Fade", half: 0.3, a: { fade: 1 }, b: { fade: 1 } },
@@ -93,8 +93,9 @@ export function buildTransitionData(tr, half) {
     if (o.scale) out.push({ c: "motion", i: 1, mul: o.scale, keys });
     if (o.rot) out.push({ c: "motion", i: 4, add: o.rot, keys });
     if (o.fade) out.push({ c: "opacity", i: 0, mul: -o.fade, keys });
-    if (o.blur) out.push({ fx: "Gaussian Blur", p: "Blurriness", add: o.blur, keys, set: { "Repeat Edge Pixels": true } });
-    if (o.dblur) out.push({ fx: "Directional Blur", p: "Blur Length", add: o.dblur, keys, set: { Direction: o.dir || 0 } });
+    // property names cover both the classic effects and Premiere 27's "Impact" versions
+    if (o.blur) out.push({ fx: "Gaussian Blur", p: ["Blurriness", "Amount"], add: o.blur, keys, set: { "Repeat Edge Pixels": true } });
+    if (o.dblur) out.push({ fx: "Directional Blur", p: ["Blur Length", "Amount"], add: o.dblur, keys, set: { Direction: o.dir || 0, Angle: (o.dir || 0) === 90 ? 0 : 90 } });
     return out;
   };
   return { kind: "keys", half: half || tr.half, a: side(tr.a, true), b: side(tr.b, false) };

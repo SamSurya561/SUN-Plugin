@@ -212,7 +212,7 @@ export default function CaptionsTab({ seq }) {
   const footer = progress ? (
     <div className="foot" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="row"><span className="grow hint">{progress.label}</span>
-        {progress.kind !== "setup" && <Btn size="sm" kind="ghost" icon={Stop} onClick={() => { if (progress.kind === "render") cancel.current = true; else host.cancelTranscribe(); }}>Stop</Btn>}</div>
+        <Btn size="sm" kind="ghost" icon={Stop} onClick={() => { if (progress.kind === "render") cancel.current = true; else if (progress.kind === "setup") host.cancelSetup(); else host.cancelTranscribe(); }}>Stop</Btn></div>
       <div className="progress"><i style={{ width: Math.max(2, progress.pct) + "%" }} /></div>
     </div>
   ) : (

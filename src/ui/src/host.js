@@ -69,6 +69,7 @@ function createPreviewHost() {
       return { ok: true, words, source: { name: "C9691.MP4", start: 2, duration: t + 0.5, width: 1080, height: 1920, fps: 30 } };
     },
     cancelTranscribe() {},
+    cancelSetup() {},
     saveSRT: (text, name) => "Documents/Sun Plugin/Captions/" + name + ".srt",
     importCaptions: () => ok(),
     pickLogo: () => new Promise((resolve) => {

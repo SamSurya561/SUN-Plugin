@@ -1084,10 +1084,18 @@ function _effect(seq, clip, track, name, add) {
     _each(clip.components, function (c) { if (c.displayName === name) hit = c; });
     return hit;
 }
+/** A property by display name; `name` may be a list of alternatives (effects get renamed between versions). */
 function _propByName(comp, name) {
-    var hit = null;
-    _each(comp.properties, function (p) { if (p.displayName === name) { hit = p; return false; } });
+    var names = name instanceof Array ? name : [name], hit = null;
+    for (var n = 0; n < names.length && !hit; n++) {
+        _each(comp.properties, function (p) { if (p.displayName === names[n]) { hit = p; return false; } });
+    }
     return hit;
+}
+/** Value of a property at a time without disturbing keyframes already on it. */
+function _valueAt(prop, sec) {
+    try { if (prop.isTimeVarying()) return prop.getValueAtTime(_time(sec)); } catch (e) {}
+    return prop.getValue();
 }
 
 /**
@@ -1119,19 +1127,29 @@ function sunTransition(json) {
             var clip = sides[s][1], specs = d[sides[s][0]] || [];
             var len = clip.end.seconds - clip.start.seconds, h = Math.min(half, len / 2);
             var t0 = sides[s][0] === "a" ? clip.inPoint.seconds + len - h : clip.inPoint.seconds;
+            // the clip's resting look is taken just outside the transition window
+            var restAt = sides[s][0] === "a" ? t0 : t0 + h;
             for (var k = 0; k < specs.length; k++) {
-                var sp = specs[k], prop = null;
+                var sp = specs[k], prop = null, rest;
                 if (sp.fx) {
+                    var had = !!_effect(seq, clip, cut.track, sp.fx, false);
                     var comp = _effect(seq, clip, cut.track, sp.fx, true);
                     if (!comp) continue;
-                    if (sp.set) for (var nm in sp.set) { var sx = _propByName(comp, nm); if (sx) try { sx.setValue(sp.set[nm], true); } catch (e1) {} }
+                    if (sp.set) for (var nm in sp.set) {
+                        var sx = _propByName(comp, nm.split("|"));
+                        if (sx) try { if (!sx.isTimeVarying()) sx.setValue(sp.set[nm], true); } catch (e1) {}
+                    }
                     prop = _propByName(comp, sp.p);
+                    if (!prop) continue;
+                    // a freshly added blur starts switched off (newer versions default to a visible amount)
+                    if (!had) { try { prop.setTimeVarying(false); prop.setValue(0, true); } catch (e2) {} }
+                    rest = _valueAt(prop, restAt);
                 } else {
                     var c2 = sp.c === "opacity" ? _opacity(clip) : _motion(clip);
                     prop = c2 ? c2.properties[sp.i] : null;
+                    if (!prop) continue;
+                    rest = _valueAt(prop, restAt);
                 }
-                if (!prop) continue;
-                var rest = _restValue(prop, clip);
                 prop.setTimeVarying(true);
                 for (var q = 0; q < sp.keys.length; q++) {
                     var t = _time(t0 + sp.keys[q][0] * h);

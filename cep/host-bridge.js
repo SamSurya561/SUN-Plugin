@@ -228,6 +228,29 @@
         return res.data;
     }
 
+    /**
+     * Run a program and collect its output, like execFile. CEP's Node does not
+     * reliably emit "close" for a finished child, so this settles on "exit"
+     * (after a short grace period for the last output) and also polls.
+     */
+    function runProc(exe, args, cb) {
+        var p, out = "", err = "", done = false;
+        try { p = cp.spawn(exe, args, { windowsHide: true }); }
+        catch (e) { setTimeout(function () { cb(e, "", ""); }, 0); return null; }
+        if (p.stdout) p.stdout.on("data", function (d) { out += d; });
+        if (p.stderr) p.stderr.on("data", function (d) { err += d; });
+        var finish = function (code) {
+            if (done || code === null || code === undefined) return;
+            done = true; clearInterval(poll);
+            setTimeout(function () { cb(code === 0 ? null : new Error((err.trim() || "exit code " + code).slice(-300)), out, err); }, 120);
+        };
+        var poll = setInterval(function () { if (p.exitCode !== null && p.exitCode !== undefined) finish(p.exitCode); }, 400);
+        p.on("error", function (e) { if (!done) { done = true; clearInterval(poll); cb(e, out, err); } });
+        p.on("exit", finish);
+        p.on("close", finish);
+        return p;
+    }
+
     /* ─────────────────────────────── fonts ─────────────────────────────── */
 
     function fonts() {
@@ -235,7 +258,7 @@
         if (process.platform !== "win32") return Promise.resolve([]);
         return new Promise(function (resolve) {
             var ps = "Add-Type -AssemblyName System.Drawing; (New-Object System.Drawing.Text.InstalledFontCollection).Families | ForEach-Object { $_.Name }";
-            cp.execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, function (err, out) {
+            runProc("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], function (err, out) {
                 if (err) return resolve((state.fonts && state.fonts.list) || []);
                 var list = String(out).split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
                 state.fonts = { list: list, at: Date.now() };
@@ -281,7 +304,7 @@
             var regFile = path.join(os.tmpdir(), "sun-fonts-" + Date.now() + ".reg");
             try { fs.writeFileSync(regFile, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(reg, "utf16le")])); }
             catch (e) { return resolve({ ok: false, error: "Could not prepare the font registration: " + e.message }); }
-            cp.execFile("reg.exe", ["import", regFile], { windowsHide: true }, function (err) {
+            runProc("reg.exe", ["import", regFile], function (err) {
                 try { fs.unlinkSync(regFile); } catch (e) {}
                 if (err) return resolve({ ok: false, error: "Windows refused the font registration: " + (err.message || err) });
                 state.fonts = null;   // refresh the installed-font list next time
@@ -308,27 +331,46 @@
         for (i = 0; i < ents.length; i++) if (ents[i].isDirectory()) { var hit = findFile(path.join(dir, ents[i].name), names, depth + 1); if (hit) return hit; }
         return null;
     }
-    function whisperExe() { return findFile(path.join(DIR.speech, "engine"), ["whisper-cli.exe", "main.exe"], 0); }
+    function whisperExe() {
+        // whisper-cli.exe is the real tool; newer builds keep main.exe only as a stub that prints a warning
+        var dir = path.join(DIR.speech, "engine");
+        return findFile(dir, ["whisper-cli.exe"], 0) || findFile(dir, ["main.exe"], 0);
+    }
     function modelPath(name) { return path.join(DIR.speech, "ggml-" + name + ".bin"); }
 
-    /** Download with redirects to a .part file, renamed when complete. */
-    function downloadTo(url, dest, onPct, redirects) {
-        redirects = redirects === undefined ? 6 : redirects;
+    /**
+     * Download to a .part file, renamed when complete. Runs Windows' own curl.exe
+     * in its own process: inside Premiere the panel's network calls can stall
+     * (proxy / firewall rules on Premiere itself), while a child process is not
+     * affected. approxBytes drives the progress bar by watching the file grow.
+     */
+    function downloadTo(url, dest, onPct, approxBytes) {
         return new Promise(function (resolve, reject) {
-            https.get(url, { headers: { "User-Agent": "SUN-Plugin" } }, function (res) {
-                if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects > 0) {
-                    res.resume();
-                    return resolve(downloadTo(new URL(res.headers.location, url).toString(), dest, onPct, redirects - 1));
-                }
-                if (res.statusCode !== 200) { res.resume(); return reject(new Error("Download failed (" + res.statusCode + ")")); }
-                var total = Number(res.headers["content-length"]) || 0, got = 0, tmp = dest + ".part";
-                var out = fs.createWriteStream(tmp);
-                res.on("data", function (c) { got += c.length; if (total && onPct) onPct(got / total); });
-                res.pipe(out);
-                out.on("finish", function () { out.close(function () { try { fs.renameSync(tmp, dest); resolve(dest); } catch (e) { reject(e); } }); });
-                out.on("error", reject);
-                res.on("error", reject);
-            }).on("error", reject);
+            var tmp = dest + ".part";
+            try { fs.unlinkSync(tmp); } catch (e) {}
+            var curl = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "curl.exe");
+            if (!fs.existsSync(curl)) curl = "curl";
+            var p;
+            try {
+                p = cp.spawn(curl, ["-L", "--fail", "--silent", "--show-error", "--ssl-revoke-best-effort", "--retry", "2",
+                    "--connect-timeout", "20", "-A", "SUN-Plugin", "-o", tmp, url], { windowsHide: true });
+            } catch (e) { return reject(new Error("Could not start the downloader: " + e.message)); }
+            jobs.setup = p;
+            var err = "", done = false;
+            p.stderr.on("data", function (d) { err += d; });
+            if (p.stdout) p.stdout.on("data", function () {});
+            var poll = setInterval(function () {
+                try { var got = fs.statSync(tmp).size; if (approxBytes && onPct) onPct(Math.min(0.99, got / approxBytes)); } catch (e) {}
+            }, 500);
+            var fin = function (code) {
+                if (done || code === null || code === undefined) return;
+                done = true; clearInterval(poll); delete jobs.setup;
+                if (code === 0) { try { fs.renameSync(tmp, dest); resolve(dest); } catch (e) { reject(e); } }
+                else { try { fs.unlinkSync(tmp); } catch (e) {} reject(new Error(p.killed ? "Download stopped." : "Download failed: " + (err.trim().split(String.fromCharCode(10)).pop() || "curl exit " + code))); }
+            };
+            p.on("error", function (e) { if (!done) { done = true; clearInterval(poll); delete jobs.setup; reject(new Error("Could not start the downloader: " + e.message)); } });
+            p.on("exit", fin);
+            p.on("close", fin);
         });
     }
 
@@ -343,11 +385,11 @@
         var chain = Promise.resolve();
         if (!whisperExe()) {
             var zip = path.join(DIR.speech, "whisper.zip"), eng = mkdir(path.join(DIR.speech, "engine"));
-            chain = chain.then(function () { return downloadTo(WHISPER_ZIP, zip, function (p) { onEvent({ type: "progress", pct: p * 10, label: "Downloading the speech engine…" }); }); })
+            chain = chain.then(function () { onEvent({ type: "progress", pct: 0.5, label: "Connecting…" }); return downloadTo(WHISPER_ZIP, zip, function (p) { onEvent({ type: "progress", pct: p * 10, label: "Downloading the speech engine…" }); }, 9.4e6); })
                 .then(function () {
                     onEvent({ type: "progress", pct: 10, label: "Unpacking…" });
                     return new Promise(function (resolve, reject) {
-                        cp.execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Expand-Archive -LiteralPath '" + zip.replace(/'/g, "''") + "' -DestinationPath '" + eng.replace(/'/g, "''") + "' -Force"], { windowsHide: true }, function (err) {
+                        runProc("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Expand-Archive -LiteralPath '" + zip.replace(/'/g, "''") + "' -DestinationPath '" + eng.replace(/'/g, "''") + "' -Force"], function (err) {
                             try { fs.unlinkSync(zip); } catch (e) {}
                             if (err || !whisperExe()) return reject(new Error("Could not unpack the speech engine."));
                             resolve();
@@ -356,7 +398,7 @@
                 });
         }
         if (!fs.existsSync(modelPath(m))) {
-            chain = chain.then(function () { return downloadTo(WHISPER_MODELS[m].url, modelPath(m), function (p) { onEvent({ type: "progress", pct: 10 + p * 90, label: "Downloading the " + m + " speech model (" + WHISPER_MODELS[m].mb + " MB)…" }); }); });
+            chain = chain.then(function () { return downloadTo(WHISPER_MODELS[m].url, modelPath(m), function (p) { onEvent({ type: "progress", pct: 10 + p * 90, label: "Downloading the " + (m === "small" ? "accurate" : "fast") + " speech model: " + Math.round(p * WHISPER_MODELS[m].mb) + " of " + WHISPER_MODELS[m].mb + " MB" }); }, WHISPER_MODELS[m].mb * 1048576 * 1.0); });
         }
         chain.then(function () { onEvent({ type: "done" }); }, function (e) { onEvent({ type: "error", message: e.message || String(e) }); });
     }
@@ -379,7 +421,7 @@
                 var ferr = "";
                 ff.stderr.on("data", function (d) { ferr += d; });
                 ff.on("error", function (e) { resolve({ ok: false, error: "ffmpeg could not start: " + e.message }); });
-                ff.on("close", function (code) {
+                ff.on("exit", function (code) {
                     if (code !== 0 || !fs.existsSync(wav)) return resolve({ ok: false, error: "Could not read audio from this clip. " + ferr.slice(-200) });
                     onEvent({ type: "progress", pct: 5, label: "Listening…" });
                     var args = ["-m", model, "-f", wav, "-l", opts.lang || "auto", "-ml", "1", "-sow", "-oj", "-of", base, "-pp", "-t", String(Math.max(2, Math.min(8, (os.cpus() || []).length - 1)))];
@@ -393,7 +435,7 @@
                     };
                     wp.stderr.on("data", onOut); wp.stdout.on("data", onOut);
                     wp.on("error", function (e) { resolve({ ok: false, error: "The speech engine could not start: " + e.message }); });
-                    wp.on("close", function (code2) {
+                    wp.on("exit", function (code2) {
                         delete jobs.captions;
                         try { fs.unlinkSync(wav); } catch (e) {}
                         var jf = base + ".json", data = null;
@@ -434,9 +476,19 @@
         catch (e) { return { write: function () { return Promise.reject(e); }, finish: function () { return Promise.reject(e); }, abort: function () {} }; }
         proc.stderr.on("data", function (d) { err += d; });
         proc.stdin.on("error", function () {});
+        if (proc.stdout) proc.stdout.on("data", function () {});   // drain it, or "close" may never come
         closed = new Promise(function (resolve, reject) {
-            proc.on("error", function (e) { reject(new Error("ffmpeg could not start: " + e.message)); });
-            proc.on("close", function (code) { code === 0 ? resolve(o.file) : reject(new Error("ffmpeg failed: " + (err.slice(-300) || "exit " + code))); });
+            var done = false;
+            var settle = function (code) {
+                if (done || code === null || code === undefined) return;
+                done = true;
+                code === 0 ? resolve(o.file) : reject(new Error("ffmpeg failed: " + (err.slice(-300) || "exit " + code)));
+            };
+            proc.on("error", function (e) { if (!done) { done = true; reject(new Error("ffmpeg could not start: " + e.message)); } });
+            // CEP's Node does not always emit "close" for a finished child; "exit" plus a poll covers it.
+            proc.on("exit", settle);
+            proc.on("close", settle);
+            var poll = setInterval(function () { if (done) clearInterval(poll); else if (proc.exitCode !== null && proc.exitCode !== undefined) { clearInterval(poll); settle(proc.exitCode); } }, 500);
         });
         return {
             write: function (rgba) {
@@ -629,6 +681,7 @@
         captionsStatus: captionsStatus,
         setupCaptions: setupCaptions,
         transcribe: transcribe,
+        cancelSetup: function () { if (jobs.setup) { try { jobs.setup.kill(); } catch (e) {} } },
         cancelTranscribe: function () { if (jobs.captions) { try { jobs.captions.kill(); } catch (e) {} } },
         saveSRT: saveSRT,
         importCaptions: function (file, start) { return jsx("sunImportCaptions", file, Number(start) || 0); },
