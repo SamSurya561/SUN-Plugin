@@ -319,10 +319,9 @@
     // whisper.cpp (MIT) runs speech recognition locally; nothing is uploaded.
     // Pinned to one official release build so every install gets the same engine.
     var WHISPER_ZIP = "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip";
-    var WHISPER_MODELS = {
-        base: { url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin", mb: 148 },
-        small: { url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin", mb: 488 },
-    };
+    // Any model from huggingface.co/ggerganov/whisper.cpp, fetched by its file id (e.g. "large-v3-turbo-q5_0").
+    var MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-";
+    var validModel = function (id) { return /^[a-z0-9][a-z0-9._-]{1,40}$/.test(String(id || "")) && String(id).indexOf("..") < 0; };
 
     function findFile(dir, names, depth) {
         if (depth > 4 || !fs.existsSync(dir)) return null;
@@ -374,20 +373,37 @@
         });
     }
 
+    /** Installed models, whether the engine is present, and which cloud engines have a key saved. */
     function captionsStatus() {
-        var models = Object.keys(WHISPER_MODELS).filter(function (m) { return fs.existsSync(modelPath(m)); });
-        return { engine: !!whisperExe(), models: models, sizes: { base: WHISPER_MODELS.base.mb, small: WHISPER_MODELS.small.mb } };
+        var installed = [];
+        try {
+            fs.readdirSync(DIR.speech).forEach(function (f) {
+                var m = /^ggml-(.+)\.bin$/.exec(f);
+                if (m) installed.push({ id: m[1], mb: Math.round(fs.statSync(path.join(DIR.speech, f)).size / 1048576) });
+            });
+        } catch (e) {}
+        var keys = state.cloudKeys || {}, cloud = {};
+        Object.keys(keys).forEach(function (k) { if (keys[k] && keys[k].key) cloud[k] = { model: keys[k].model || "" }; });
+        return { engine: !!whisperExe(), installed: installed, models: installed.map(function (m) { return m.id; }), cloud: cloud, downloading: setupState.id };
     }
 
-    /** Fetch the engine (if missing) and a model. onEvent({ type: "progress", pct, label } | { type: "done" } | { type: "error", message }). */
-    function setupCaptions(model, onEvent) {
-        var m = WHISPER_MODELS[model] ? model : "base";
+    var setupState = { id: null };
+
+    /**
+     * Fetch the engine (if missing) and one model by id. approxMB drives the progress bar.
+     * onEvent({ type: "progress", pct, label } | { type: "done" } | { type: "error", message }).
+     */
+    function setupCaptions(model, onEvent, approxMB) {
+        if (!validModel(model)) { onEvent({ type: "error", message: "Unknown model." }); return; }
+        if (setupState.id) { onEvent({ type: "error", message: "Another download is still running." }); return; }
+        setupState.id = model;
+        var mb = Number(approxMB) || 500;
         var chain = Promise.resolve();
         if (!whisperExe()) {
             var zip = path.join(DIR.speech, "whisper.zip"), eng = mkdir(path.join(DIR.speech, "engine"));
-            chain = chain.then(function () { onEvent({ type: "progress", pct: 0.5, label: "Connecting…" }); return downloadTo(WHISPER_ZIP, zip, function (p) { onEvent({ type: "progress", pct: p * 10, label: "Downloading the speech engine…" }); }, 9.4e6); })
+            chain = chain.then(function () { onEvent({ type: "progress", pct: 0.5, label: "Connecting…" }); return downloadTo(WHISPER_ZIP, zip, function (p) { onEvent({ type: "progress", pct: p * 5, label: "Downloading the speech engine…" }); }, 9.4e6); })
                 .then(function () {
-                    onEvent({ type: "progress", pct: 10, label: "Unpacking…" });
+                    onEvent({ type: "progress", pct: 5, label: "Unpacking…" });
                     return new Promise(function (resolve, reject) {
                         runProc("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Expand-Archive -LiteralPath '" + zip.replace(/'/g, "''") + "' -DestinationPath '" + eng.replace(/'/g, "''") + "' -Force"], function (err) {
                             try { fs.unlinkSync(zip); } catch (e) {}
@@ -397,56 +413,143 @@
                     });
                 });
         }
-        if (!fs.existsSync(modelPath(m))) {
-            chain = chain.then(function () { return downloadTo(WHISPER_MODELS[m].url, modelPath(m), function (p) { onEvent({ type: "progress", pct: 10 + p * 90, label: "Downloading the " + (m === "small" ? "accurate" : "fast") + " speech model: " + Math.round(p * WHISPER_MODELS[m].mb) + " of " + WHISPER_MODELS[m].mb + " MB" }); }, WHISPER_MODELS[m].mb * 1048576 * 1.0); });
+        if (!fs.existsSync(modelPath(model))) {
+            chain = chain.then(function () {
+                onEvent({ type: "progress", pct: 5, label: "Connecting…" });
+                return downloadTo(MODEL_URL + model + ".bin", modelPath(model), function (p) {
+                    onEvent({ type: "progress", pct: 5 + p * 95, label: "Downloading " + model + ": " + Math.round(p * mb) + " of " + mb + " MB" });
+                }, mb * 1048576);
+            });
         }
-        chain.then(function () { onEvent({ type: "done" }); }, function (e) { onEvent({ type: "error", message: e.message || String(e) }); });
+        chain.then(function () { setupState.id = null; onEvent({ type: "done" }); }, function (e) { setupState.id = null; onEvent({ type: "error", message: e.message || String(e) }); });
+    }
+
+    function deleteModel(id) {
+        if (!validModel(id)) return { ok: false, error: "Unknown model." };
+        try { fs.unlinkSync(modelPath(id)); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
+    }
+
+    /** Save (or with an empty key, remove) a cloud engine's API key. Keys stay on this PC in state.json. */
+    function setCloudKey(provider, key, model) {
+        if (["openai", "deepgram", "elevenlabs"].indexOf(provider) < 0) return { ok: false, error: "Unknown service." };
+        state.cloudKeys = state.cloudKeys || {};
+        if (!key) delete state.cloudKeys[provider];
+        else if (key === "__keep__") {   // change only the model name, keep the saved key
+            if (!state.cloudKeys[provider]) return { ok: false, error: "Add a key first." };
+            state.cloudKeys[provider].model = String(model || "").trim();
+        } else state.cloudKeys[provider] = { key: String(key).trim(), model: String(model || "").trim() };
+        save();
+        return { ok: true };
+    }
+
+    /** Cut the clip's audio to a file with ffmpeg. fmt "wav" (16 kHz PCM for whisper) or "m4a" (small AAC for upload). */
+    function extractAudio(src, out, fmt) {
+        var len = src.duration * (src.speed || 1);
+        var codec = fmt === "m4a" ? ["-c:a", "aac", "-b:a", "48k"] : ["-c:a", "pcm_s16le"];
+        return new Promise(function (resolve) {
+            runProc(tool("ffmpeg"), ["-y", "-v", "error", "-ss", String(src.inPoint), "-t", String(len), "-i", src.path, "-vn", "-ac", "1", "-ar", "16000"].concat(codec, [out]), function (err) {
+                resolve(err || !fs.existsSync(out) ? "Could not read audio from this clip. " + (err ? err.message : "") : null);
+            });
+        });
+    }
+
+    /** Send audio to a cloud engine with curl.exe; the key goes in a temp config file, not on the command line. */
+    function cloudTranscribe(provider, audio, opts, onEvent) {
+        var cfg = (state.cloudKeys || {})[provider];
+        if (!cfg || !cfg.key) return Promise.resolve({ ok: false, error: "Add your API key for this service first." });
+        var lang = opts.lang && opts.lang !== "auto" ? opts.lang : "";
+        var conf = path.join(os.tmpdir(), "sun-cloud-" + Date.now() + ".cfg"), args, url;
+        var q = function (v) { return '"' + String(v).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"'; };
+        var headers = [];
+        if (provider === "openai") {
+            url = "https://api.openai.com/v1/audio/transcriptions";
+            headers.push("Authorization: Bearer " + cfg.key);
+            args = ["-F", "file=@" + audio, "-F", "model=" + (cfg.model || "whisper-1"), "-F", "response_format=verbose_json", "-F", "timestamp_granularities[]=word"];
+            if (lang) args.push("-F", "language=" + lang);
+        } else if (provider === "deepgram") {
+            url = "https://api.deepgram.com/v1/listen?smart_format=true&punctuate=true&model=" + encodeURIComponent(cfg.model || "nova-3") + (lang ? "&language=" + lang : "&detect_language=true");
+            headers.push("Authorization: Token " + cfg.key, "Content-Type: audio/mp4");
+            args = ["--data-binary", "@" + audio];
+        } else {
+            url = "https://api.elevenlabs.io/v1/speech-to-text";
+            headers.push("xi-api-key: " + cfg.key);
+            args = ["-F", "file=@" + audio, "-F", "model_id=" + (cfg.model || "scribe_v1"), "-F", "timestamps_granularity=word"];
+            if (lang) args.push("-F", "language_code=" + lang);
+        }
+        try { fs.writeFileSync(conf, headers.map(function (h) { return "header = " + q(h); }).join("\n") + "\n"); }
+        catch (e) { return Promise.resolve({ ok: false, error: e.message }); }
+        onEvent({ type: "progress", pct: 30, label: "Uploading and transcribing…" });
+        var curl = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "curl.exe");
+        if (!fs.existsSync(curl)) curl = "curl";
+        return new Promise(function (resolve) {
+            var p = runProc(curl, ["-sS", "--ssl-revoke-best-effort", "--fail-with-body", "-X", "POST", "-K", conf].concat(args, [url]), function (err, out) {
+                delete jobs.captions;
+                try { fs.unlinkSync(conf); } catch (e) {}
+                var data = null;
+                try { data = JSON.parse(out); } catch (e) {}
+                if (err || !data) {
+                    var msg = data && (data.error && (data.error.message || data.error) || data.detail && (data.detail.message || data.detail) || data.err_msg);
+                    return resolve({ ok: false, error: "The " + provider + " request failed: " + String(msg ? (typeof msg === "string" ? msg : JSON.stringify(msg)) : (err ? err.message : "no answer")).slice(0, 240) });
+                }
+                var words = [];
+                if (provider === "openai") words = (data.words || []).map(function (w) { return { w: " " + w.word, s: w.start, e: w.end }; });
+                else if (provider === "deepgram") {
+                    var alt = data.results && data.results.channels && data.results.channels[0] && data.results.channels[0].alternatives[0];
+                    words = ((alt && alt.words) || []).map(function (w) { return { w: " " + (w.punctuated_word || w.word), s: w.start, e: w.end }; });
+                } else words = (data.words || []).filter(function (w) { return !w.type || w.type === "word"; }).map(function (w) { return { w: " " + w.text, s: w.start, e: w.end }; });
+                if (!words.length) return resolve({ ok: false, error: "The " + provider + " answer had no word timings." });
+                resolve({ ok: true, words: words });
+            });
+            if (p) jobs.captions = p;
+        });
     }
 
     /**
-     * Transcribe the selected timeline clip. Resolves with
-     * { ok, words: [{ w, s, e }] (seconds from the clip's start on the timeline), source }.
+     * Transcribe the selected timeline clip. opts.model is a local model id or "cloud:<service>".
+     * Resolves with { ok, words: [{ w, s, e }] (seconds from the clip's start on the timeline), source }.
      */
     function transcribe(opts, onEvent) {
         opts = opts || {};
         return jsx("sunCaptionSource").then(function (src) {
             if (!src || !src.ok) return src || { ok: false, error: "Could not read the selected clip." };
-            var exe = whisperExe(), model = modelPath(opts.model || "base");
-            if (!exe || !fs.existsSync(model)) return { ok: false, error: "Set up the speech engine first." };
-            var base = path.join(os.tmpdir(), "sun-cap-" + Date.now()), wav = base + ".wav";
-            var len = src.duration * (src.speed || 1);
+            var base = path.join(os.tmpdir(), "sun-cap-" + Date.now()), k = 1 / (src.speed || 1);
+            var scale = function (r) { if (r.ok) { r.words = r.words.map(function (w) { return { w: w.w, s: w.s * k, e: w.e * k }; }); r.source = src; } return r; };
+            var cloud = /^cloud:/.test(opts.model || "") ? opts.model.slice(6) : null;
             onEvent({ type: "progress", pct: 2, label: "Extracting the audio…" });
-            return new Promise(function (resolve) {
-                var ff = cp.spawn(tool("ffmpeg"), ["-y", "-v", "error", "-ss", String(src.inPoint), "-t", String(len), "-i", src.path, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav], { windowsHide: true });
-                var ferr = "";
-                ff.stderr.on("data", function (d) { ferr += d; });
-                ff.on("error", function (e) { resolve({ ok: false, error: "ffmpeg could not start: " + e.message }); });
-                ff.on("exit", function (code) {
-                    if (code !== 0 || !fs.existsSync(wav)) return resolve({ ok: false, error: "Could not read audio from this clip. " + ferr.slice(-200) });
-                    onEvent({ type: "progress", pct: 5, label: "Listening…" });
+            if (cloud) {
+                var audio = base + ".m4a";
+                return extractAudio(src, audio, "m4a").then(function (bad) {
+                    if (bad) return { ok: false, error: bad };
+                    return cloudTranscribe(cloud, audio, opts, onEvent).then(function (r) { try { fs.unlinkSync(audio); } catch (e) {} return scale(r); });
+                });
+            }
+            var exe = whisperExe(), model = modelPath(opts.model || "base");
+            if (!validModel(opts.model || "base") || !exe || !fs.existsSync(model)) return { ok: false, error: "Download this speech model first." };
+            var wav = base + ".wav";
+            return extractAudio(src, wav, "wav").then(function (bad) {
+                if (bad) return { ok: false, error: bad };
+                onEvent({ type: "progress", pct: 5, label: "Listening…" });
+                return new Promise(function (resolve) {
                     var args = ["-m", model, "-f", wav, "-l", opts.lang || "auto", "-ml", "1", "-sow", "-oj", "-of", base, "-pp", "-t", String(Math.max(2, Math.min(8, (os.cpus() || []).length - 1)))];
                     if (opts.translate) args.push("-tr");
-                    var wp = cp.spawn(exe, args, { windowsHide: true, cwd: path.dirname(exe) }), werr = "";
-                    jobs.captions = wp;
-                    var onOut = function (d) {
-                        werr += d;
-                        var m = String(d).match(/progress\s*=\s*(\d+)%/g);
-                        if (m) onEvent({ type: "progress", pct: 5 + Number(m[m.length - 1].replace(/\D/g, "")) * 0.95, label: "Listening…" });
-                    };
-                    wp.stderr.on("data", onOut); wp.stdout.on("data", onOut);
-                    wp.on("error", function (e) { resolve({ ok: false, error: "The speech engine could not start: " + e.message }); });
-                    wp.on("exit", function (code2) {
+                    var werr = "";
+                    var wp = runProc(exe, args, function (err, out, errText) {
                         delete jobs.captions;
                         try { fs.unlinkSync(wav); } catch (e) {}
                         var jf = base + ".json", data = null;
                         try { data = JSON.parse(fs.readFileSync(jf, "utf8")); fs.unlinkSync(jf); } catch (e) {}
-                        if (!data) return resolve({ ok: false, cancelled: code2 === null, error: code2 === null ? "Stopped." : "Transcription failed. " + werr.slice(-240) });
-                        var k = 1 / (src.speed || 1);
-                        var words = (data.transcription || []).map(function (seg) {
-                            return { w: seg.text, s: (seg.offsets.from / 1000) * k, e: (seg.offsets.to / 1000) * k };
-                        });
-                        resolve({ ok: true, words: words, source: src, language: (data.result && data.result.language) || opts.lang });
+                        if (!data) return resolve({ ok: false, error: wp && wp.killed ? "Stopped." : "Transcription failed. " + String(errText || werr).slice(-240) });
+                        var words = (data.transcription || []).map(function (seg) { return { w: seg.text, s: seg.offsets.from / 1000, e: seg.offsets.to / 1000 }; });
+                        resolve(scale({ ok: true, words: words, language: (data.result && data.result.language) || opts.lang }));
                     });
+                    if (!wp) return;
+                    jobs.captions = wp;
+                    var onOut = function (d) {
+                        werr += d;
+                        var m = String(d).match(/progress\s*=\s*(\d+)%/g);
+                        if (m) onEvent({ type: "progress", pct: 5 + Number(m[m.length - 1].replace(/\D/g, "")) * 0.95, label: "Listening… " + m[m.length - 1].replace(/\D/g, "") + "%" });
+                    };
+                    wp.stderr.on("data", onOut); wp.stdout.on("data", onOut);
                 });
             });
         });
@@ -679,6 +782,8 @@
         fonts: fonts,
         installFonts: installFonts,
         captionsStatus: captionsStatus,
+        deleteModel: deleteModel,
+        setCloudKey: setCloudKey,
         setupCaptions: setupCaptions,
         transcribe: transcribe,
         cancelSetup: function () { if (jobs.setup) { try { jobs.setup.kill(); } catch (e) {} } },

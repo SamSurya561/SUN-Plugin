@@ -9,7 +9,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const ok = (o) => Promise.resolve({ ok: true, ...(o || {}) });
 
 function createPreviewHost() {
-  let fav = new Set(), user = [], presets = [], curves = [], prefs = {}, guides = [], captionsReady = false;
+  let fav = new Set(), user = [], presets = [], curves = [], prefs = {}, guides = [];
+  const speech = { engine: false, installed: [], cloud: {}, downloading: null };
   const seq = { name: "Reel 01", id: "preview", width: 1080, height: 1920, fps: 30, duration: 24, playhead: 2, videoTracks: 3, audioTracks: 3, selected: 2, selectedVideo: 2 };
   let pack = null;
   const load = async () => {
@@ -56,10 +57,21 @@ function createPreviewHost() {
 
     fonts: () => Promise.resolve([]),
     // auto captions stand-ins: a short fake transcript so the whole flow can be designed in the browser
-    captionsStatus: () => ({ engine: captionsReady, models: captionsReady ? ["base"] : [], sizes: { base: 148, small: 488 } }),
-    setupCaptions: (model, onEvent) => {
+    captionsStatus: () => ({ engine: speech.engine, installed: speech.installed.slice(), models: speech.installed.map((m) => m.id), cloud: { ...speech.cloud }, downloading: speech.downloading }),
+    setupCaptions: (model, onEvent, mb) => {
       let p = 0;
-      const tm = setInterval(() => { p += 12; if (p >= 100) { clearInterval(tm); captionsReady = true; onEvent({ type: "done" }); } else onEvent({ type: "progress", pct: p, label: "Downloading the speech model…" }); }, 120);
+      speech.downloading = model;
+      const tm = setInterval(() => {
+        p += 10;
+        if (p >= 100) { clearInterval(tm); speech.engine = true; speech.downloading = null; speech.installed.push({ id: model, mb: mb || 100 }); onEvent({ type: "done" }); }
+        else onEvent({ type: "progress", pct: p, label: `Downloading ${model}: ${Math.round((p / 100) * (mb || 100))} of ${mb || 100} MB` });
+      }, 110);
+    },
+    deleteModel: (id) => { speech.installed = speech.installed.filter((m) => m.id !== id); return { ok: true }; },
+    setCloudKey: (provider, key, model) => {
+      if (key === "__keep__") { if (!speech.cloud[provider]) return { ok: false, error: "Add a key first." }; speech.cloud[provider].model = model || ""; }
+      else if (key) speech.cloud[provider] = { model: model || "" }; else delete speech.cloud[provider];
+      return { ok: true };
     },
     transcribe: async (opts, onEvent) => {
       for (let p = 0; p <= 100; p += 20) { onEvent({ type: "progress", pct: p, label: "Listening…" }); await wait(120); }

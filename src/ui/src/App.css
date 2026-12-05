@@ -446,3 +446,41 @@ button.item.on svg { color: var(--acc); }
 .chips:not(.wrap) { cursor: grab; }
 .chips.dragging { cursor: grabbing; scroll-behavior: auto; }
 .chips.dragging .chip { pointer-events: none; }
+
+/* ── speech model manager ──────────────────────────────────────────── */
+.mm-cases { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.mm-case { display: flex; flex-direction: column; gap: 2px; padding: 9px 10px; border-radius: var(--r-lg); border: 1px solid var(--line); background: rgba(9, 9, 11, 0.6); text-align: left; transition: border-color var(--t-fast), background var(--t-fast), transform var(--t-fast); }
+.mm-case:hover { border-color: var(--line3); background: var(--card2); }
+.mm-case:active { transform: scale(0.98); }
+.mm-case.on { border-color: var(--acc-line); background: var(--acc-soft); }
+.mm-case b { font-size: 12px; font-weight: 650; }
+.mm-case span { font-size: 10.5px; color: var(--muted); line-height: 1.35; }
+.mm-case small { font-size: 10px; color: var(--dim); margin-top: 2px; }
+.mm-case.on small { color: var(--acc-hi); }
+.mm-list { display: flex; flex-direction: column; gap: 8px; }
+.mm-card { display: flex; flex-direction: column; gap: 8px; padding: 11px; border-radius: var(--r-lg); border: 1px solid var(--line); background: rgba(9, 9, 11, 0.55); animation: rise var(--t-slow) var(--ease-out) backwards; }
+.mm-card.has { border-color: var(--line2); }
+.mm-card.current { border-color: var(--acc-line); box-shadow: 0 0 0 1px var(--acc-line); }
+.mm-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.mm-head b { font-size: 13px; font-weight: 650; }
+.mm-head .sp { flex: 1; }
+.mm-head .tag { font-size: 10px; font-weight: 650; padding: 2px 7px; border-radius: 99px; background: var(--acc-soft); color: var(--acc-hi); white-space: nowrap; }
+.mm-meters { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.meter { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--muted); }
+.meter svg { color: var(--dim); }
+.meter i { display: inline-flex; gap: 2px; }
+.meter i b { width: 10px; height: 4px; border-radius: 2px; background: var(--line2); }
+.meter i b.on { background: linear-gradient(90deg, var(--acc), var(--acc-hi)); }
+.mm-variants { display: flex; flex-wrap: wrap; gap: 5px; }
+.mm-variants button { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--muted); font-size: 11px; font-weight: 600; transition: color var(--t-fast), border-color var(--t-fast), background var(--t-fast); }
+.mm-variants button small { color: var(--dim); font-weight: 500; }
+.mm-variants button:hover { color: var(--text); border-color: var(--line2); }
+.mm-variants button.on { color: var(--text); border-color: var(--acc-line); background: var(--acc-soft); }
+.mm-variants button.got svg { color: var(--ok); }
+.pros { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pros ul { list-style: none; display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; line-height: 1.4; color: var(--muted); }
+.pros li { position: relative; padding-left: 13px; }
+.pros .good li::before { content: "+"; position: absolute; left: 0; color: var(--ok); font-weight: 700; }
+.pros .bad li::before { content: "–"; position: absolute; left: 1px; color: var(--bad); font-weight: 700; }
+.mm-id { font: 500 10px/1 Consolas, monospace; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@media (max-width: 420px) { .pros { grid-template-columns: 1fr; } }

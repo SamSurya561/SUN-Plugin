@@ -8,6 +8,8 @@ import { loadBundledFonts } from "../engine/fonts";
 import { hasTamil, toTanglish } from "../engine/tanglish";
 import { Btn, Card, Seg, Select, Slider, Toggle, cx, useAnimation, useRun, useToast } from "../ui";
 import { paintBackdrop, presetThumb, useBox, useWide } from "./TextTab";
+import ModelManager from "../components/ModelManager";
+import { findModel, fmtSize } from "../engine/speechModels";
 
 const STYLE_CATS = ["Captions", "Minimal", "Neon", "Y2K", "Classic"];
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}.${Math.floor((s % 1) * 10)}`;
@@ -17,7 +19,14 @@ export default function CaptionsTab({ seq }) {
   const toast = useToast();
   const wide = useWide();
   const [status, setStatus] = useState(() => host.captionsStatus());
-  const [model, setModel] = useState(() => host.pref("capModel", "base"));
+  // the model is remembered per Premiere project, with the last choice as the default for new projects
+  const [project, setProject] = useState("");
+  const [byProject, setByProject] = useState(() => host.pref("capModelByProject", {}));
+  const [defaultModel, setDefaultModel] = useState(() => host.pref("capModel", "small"));
+  const model = (project && byProject[project]) || defaultModel;
+  const setModel = (id) => { setDefaultModel(id); if (project) setByProject((m) => ({ ...m, [project]: id })); };
+  const [manage, setManage] = useState(false);
+  const [busyId, setBusyId] = useState(null);
   const [lang, setLang] = useState(() => host.pref("capLang", "auto"));
   const [translate, setTranslate] = useState(false);
   const [progress, setProgress] = useState(null);   // { pct, label, kind: "setup"|"listen"|"render" }
@@ -32,14 +41,21 @@ export default function CaptionsTab({ seq }) {
   const stageBox = useBox(stageRef);
 
   useEffect(() => { loadBundledFonts().then(() => setFontGen((g) => g + 1)); }, []);
-  useEffect(() => { host.setPref("capModel", model); host.setPref("capLang", lang); }, [model, lang]);
+  useEffect(() => { host.setPref("capModel", defaultModel); host.setPref("capModelByProject", byProject); host.setPref("capLang", lang); }, [defaultModel, byProject, lang]);
+  useEffect(() => { let on = true; host.status().then((r) => { if (on && r && r.ok) setProject(r.project || ""); }).catch(() => {}); return () => { on = false; }; }, []);
   useEffect(() => { host.setPref("capOpts", opts); }, [opts]);
   useEffect(() => { host.setPref("capStyle", styleName); }, [styleName]);
   useEffect(() => { host.setPref("capScript", script); setEdits({}); }, [script]);
   useEffect(() => { host.setPref("capLast", result); setEdits({}); }, [result]);
   useEffect(() => { setEdits({}); }, [opts.words, opts.maxChars, opts.gapBreak]);
 
-  const ready = status.engine && status.models.includes(model);
+  const isCloud = /^cloud:/.test(model);
+  const usable = (id) => (/^cloud:/.test(id) ? !!status.cloud[id.slice(6)] : status.engine && status.models.includes(id));
+  const ready = usable(model);
+  const choices = [
+    ...status.installed.map((m) => { const d = findModel(m.id); return [m.id, d ? d.name + " · " + d.variant : m.id]; }),
+    ...Object.keys(status.cloud).map((k) => { const d = findModel("cloud:" + k); return ["cloud:" + k, (d ? d.name : k) + " (cloud)"]; }),
+  ];
   const custom = host.textPresets();
   const styles = useMemo(() => [
     { name: "Current text design", cat: "Mine", spec: host.pref("textSpec", DEFAULT_TEXT), current: true },
@@ -82,19 +98,41 @@ export default function CaptionsTab({ seq }) {
     if (scrub.current) scrub.current.style.width = (clock.current / Math.max(1, total)) * 100 + "%";
   }, [chunks, style, opts, size.w, size.h, fontGen, total], playing);
 
-  const setup = () => {
+  const refresh = () => setStatus(host.captionsStatus());
+  const download = (m) => {
+    setBusyId(m.id);
     setProgress({ pct: 0, label: "Starting…", kind: "setup" });
-    host.setupCaptions(model, (ev) => {
+    host.setupCaptions(m.id, (ev) => {
       if (ev.type === "progress") setProgress({ pct: ev.pct, label: ev.label, kind: "setup" });
-      else if (ev.type === "done") { setProgress(null); setStatus(host.captionsStatus()); toast("Speech engine ready"); }
-      else { setProgress(null); toast(ev.message, "bad"); }
-    });
+      else if (ev.type === "done") { setProgress(null); setBusyId(null); refresh(); setModel(m.id); toast(m.name + " (" + m.variant + ") is ready and in use"); }
+      else { setProgress(null); setBusyId(null); refresh(); toast(ev.message, "bad"); }
+    }, m.mb);
+  };
+  const removeModel = (m) => {
+    const r = host.deleteModel(m.id);
+    if (r && r.ok) {
+      toast("Deleted " + m.id + " (" + fmtSize(m.mb) + " freed)");
+      if (model === m.id) { const next = choices.find(([id]) => id !== m.id); setModel(next ? next[0] : "small"); }
+    } else toast((r && r.error) || "Could not delete", "bad");
+    refresh();
+  };
+  // key === null: keep the saved key and only change the model name
+  const saveKey = (provider, key, mdl) => {
+    if (key === null) {
+      const r = host.setCloudKey(provider, "__keep__", mdl);
+      if (!r || !r.ok) toast((r && r.error) || "Could not save", "bad"); else toast("Model saved");
+    } else {
+      host.setCloudKey(provider, key, mdl);
+      if (key === "") { toast("Key removed"); if (model === "cloud:" + provider) setModel("small"); }
+      else { toast("Key saved"); setModel("cloud:" + provider); }
+    }
+    refresh();
   };
 
   const listen = async () => {
     if (!seq) { toast("Open a sequence in Premiere first.", "bad"); return; }
     setProgress({ pct: 0, label: "Reading the selected clip…", kind: "listen" });
-    const r = await run(host.transcribe({ model, lang, translate }, (ev) => setProgress({ pct: ev.pct, label: ev.label, kind: "listen" })), (res) => `Transcribed ${res.words.length} words`);
+    const r = await run(host.transcribe({ model, lang, translate: translate && !isCloud },(ev) => setProgress({ pct: ev.pct, label: ev.label, kind: "listen" })), (res) => `Transcribed ${res.words.length} words`);
     setProgress(null);
     if (r && r.ok) { setResult({ words: r.words, source: r.source }); clock.current = 0; }
   };
@@ -147,23 +185,24 @@ export default function CaptionsTab({ seq }) {
     </div>
   );
 
-  const setupCard = (
-    <Card title="Speech engine" right={ready ? <span className="pill ok"><ShieldCheck size={12} /> Ready</span> : null}>
-      {!ready ? (
-        <>
-          <p className="hint">Captions are made on your PC with whisper.cpp, so your audio is never uploaded. It needs a one-time download: the engine (9 MB) and a speech model.</p>
-          <Seg value={model} onChange={setModel} options={[["base", `Fast · ${status.sizes.base} MB`], ["small", `Accurate · ${status.sizes.small} MB`]]} />
-          <p className="hint">{model === "small" ? "Better for Hindi, Tamil and other Indian languages, and for noisy audio. About 3× slower." : "Good for clear English speech. Quick on most laptops."}</p>
-          <Btn kind="primary" icon={Download} disabled={!!progress} onClick={setup}>Download speech engine</Btn>
-        </>
-      ) : (
-        <div className="row">
-          <div className="grow"><Select value={lang} onChange={setLang} options={CAPTION_LANGS} aria-label="Spoken language" /></div>
-          <div style={{ width: 110, flex: "none" }}><Select value={model} onChange={setModel} options={[["base", "Fast"], ["small", "Accurate"]].filter(([m]) => status.models.includes(m) || m === model)} aria-label="Model" /></div>
-        </div>
-      )}
-      {ready && <Toggle label="Translate to English" checked={translate} onChange={setTranslate} />}
-      {ready && status.models.length < 2 && <Btn size="sm" kind="ghost" onClick={() => { setModel(model === "base" ? "small" : "base"); setStatus({ ...status }); }}>Get the {model === "base" ? "accurate" : "fast"} model too</Btn>}
+  const cur = findModel(model);
+  const projectName = project.replace(/\.prproj$/i, "");
+  const setupCard = manage || !choices.length ? (
+    <ModelManager status={status} current={model} busyId={busyId}
+      onUse={(id) => { setModel(id); const d = findModel(id); toast("Now using " + (d ? d.name : id) + (projectName ? " for " + projectName : "")); }}
+      onDownload={download} onDelete={removeModel} onSaveKey={saveKey} onClose={choices.length ? () => setManage(false) : null} />
+  ) : (
+    <Card title="Speech engine" right={ready ? <span className="pill ok"><ShieldCheck size={12} /> Ready</span> : <span className="pill">Not on this PC</span>}>
+      <div className="field">
+        <span className="lbl">Model{projectName ? " for " + projectName : ""}</span>
+        <Select value={model} onChange={setModel} aria-label="Speech model"
+          options={choices.some(([id]) => id === model) ? choices : [[model, (cur ? cur.name + (cur.variant ? " · " + cur.variant : "") : model) + " (not on this PC)"], ...choices]} />
+      </div>
+      {cur && <p className="hint">{cur.good[0]}. {cur.bad[0]}.</p>}
+      {!ready && cur && cur.kind === "local" && <Btn kind="primary" icon={Download} disabled={!!busyId} onClick={() => download(cur)}>Download {fmtSize(cur.mb)}</Btn>}
+      <Select value={lang} onChange={setLang} options={CAPTION_LANGS} aria-label="Spoken language" />
+      {!isCloud && <Toggle label="Translate to English" checked={translate} onChange={setTranslate} />}
+      <Btn size="sm" kind="ghost" onClick={() => setManage(true)}>Manage models · {status.installed.length} on PC{Object.keys(status.cloud).length ? " · " + Object.keys(status.cloud).length + " cloud" : ""}</Btn>
     </Card>
   );
 
