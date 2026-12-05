@@ -4,19 +4,22 @@ import path from 'path';
 import fs from 'fs';
 
 const PACK = path.resolve(__dirname, 'pack');
-const TYPES = { '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.webm': 'video/webm', '.wav': 'audio/wav', '.mov': 'video/quicktime', '.cube': 'text/plain' };
+const FONTS = path.resolve(__dirname, 'assets/fonts');
+const TYPES = { '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.webm': 'video/webm', '.wav': 'audio/wav', '.mov': 'video/quicktime', '.cube': 'text/plain', '.ttf': 'font/ttf', '.otf': 'font/otf' };
 
-/** Dev only: serve the generated asset pack at /pack so the browser preview shows real assets. */
+/** Dev only: serve the asset pack at /pack and the font library at /fonts so the browser preview matches Premiere. */
 const servePack = () => ({
   name: 'sun-serve-pack',
   configureServer(server) {
-    server.middlewares.use('/pack', (req, res, next) => {
-      const file = path.join(PACK, decodeURIComponent(req.url.split('?')[0]));
-      if (!file.startsWith(PACK) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return next();
+    const serve = (mount, root) => server.middlewares.use(mount, (req, res, next) => {
+      const file = path.join(root, decodeURIComponent(req.url.split('?')[0]));
+      if (!file.startsWith(root) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return next();
       res.setHeader('Content-Type', TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream');
       res.setHeader('Accept-Ranges', 'bytes');
       fs.createReadStream(file).pipe(res);
     });
+    serve('/pack', PACK);
+    serve('/fonts', FONTS);
   },
 });
 

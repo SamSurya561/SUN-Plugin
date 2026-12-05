@@ -1,5 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Check, AlertTriangle } from "lucide-react";
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Check, AlertTriangle, ChevronDown, Search } from "lucide-react";
 
 export const cx = (...a) => a.filter(Boolean).join(" ");
 
@@ -64,13 +64,114 @@ export function Btn({ kind, size, block, icon: Icon, children, className, ...res
   );
 }
 
+/**
+ * Slide a `.thumb` element under the active button of a row of buttons.
+ * Re-measures when the row resizes, so it tracks a panel being dragged wider.
+ */
+export function useThumb(index) {
+  const row = useRef(null);
+  const [box, setBox] = useState(null);
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!el) return undefined;
+    const measure = () => {
+      const btn = el.querySelectorAll(":scope > button")[index];
+      if (!btn) { setBox(null); return; }
+      setBox((b) => (b && b.x === btn.offsetLeft && b.w === btn.offsetWidth ? b : { x: btn.offsetLeft, w: btn.offsetWidth }));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [index]);
+  const thumb = box ? <i className="thumb" aria-hidden="true" style={{ width: box.w, transform: `translateX(${box.x}px)` }} /> : null;
+  return [row, thumb];
+}
+
 export function Seg({ value, onChange, options }) {
+  const norm = options.map((o) => (Array.isArray(o) ? o : [o, o]));
+  const [row, thumb] = useThumb(Math.max(0, norm.findIndex(([v]) => v === value)));
   return (
-    <div className="seg" role="tablist">
-      {options.map((o) => {
-        const [v, label] = Array.isArray(o) ? o : [o, o];
-        return <button key={v} type="button" role="tab" aria-selected={value === v} className={value === v ? "on" : ""} onClick={() => onChange(v)}>{label}</button>;
-      })}
+    <div className={cx("seg", thumb && "has-thumb")} role="tablist" ref={row}>
+      {thumb}
+      {norm.map(([v, label]) => (
+        <button key={v} type="button" role="tab" aria-selected={value === v} className={value === v ? "on" : ""} onClick={() => onChange(v)}>{label}</button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Font chooser: search, filter by category, every name drawn in its own face.
+ * `groups` is [{ label, fonts: [family] }]; anything typed can also be used as is.
+ */
+export function FontPicker({ value, onChange, groups, categories }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [cat, setCat] = useState("All");
+  const box = useRef(null);
+  const listRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    // bring the current font into view
+    requestAnimationFrame(() => { const on = listRef.current && listRef.current.querySelector(".opt.on"); if (on) on.scrollIntoView({ block: "center" }); });
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
+  }, [open]);
+
+  const needle = q.trim().toLowerCase();
+  const shown = groups
+    .filter((g) => cat === "All" || g.label === cat)
+    .map((g) => ({ ...g, fonts: g.fonts.filter((f) => !needle || f.toLowerCase().includes(needle)) }))
+    .filter((g) => g.fonts.length);
+  const total = shown.reduce((a, g) => a + g.fonts.length, 0);
+  const pick = (f) => { onChange(f); setOpen(false); setQ(""); };
+  const groupOf = groups.find((g) => g.fonts.includes(value));
+
+  return (
+    <div className={cx("fontpick", open && "open")} ref={box}>
+      <button type="button" className="trigger" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span className="face" style={{ fontFamily: `"${value}", var(--font)` }}>{value}</span>
+        {groupOf && <small>{groupOf.label}</small>}
+        <ChevronDown size={14} />
+      </button>
+      {open && (
+        <div className="menu">
+          <div className="search">
+            <Search size={13} />
+            <input className="input" autoFocus placeholder={`Search ${groups.reduce((a, g) => a + g.fonts.length, 0)} fonts`} value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { const first = shown[0] && shown[0].fonts[0]; pick(first || q.trim() || value); } }} />
+          </div>
+          <div className="chips">
+            {["All", ...categories].map((c) => <button key={c} type="button" className={cx("chip", cat === c && "on")} onClick={() => setCat(c)}>{c}</button>)}
+          </div>
+          <div className="list" role="listbox" ref={listRef}>
+            {shown.map((g) => (
+              <React.Fragment key={g.label}>
+                <div className="grp">{g.label}</div>
+                {g.fonts.map((f) => (
+                  <button key={g.label + f} type="button" role="option" aria-selected={f === value} className={cx("opt", f === value && "on")} onClick={() => pick(f)}>
+                    <span className="face" style={{ fontFamily: `"${f}", var(--font)` }}>{f}</span>
+                    {f === value && <Check size={14} />}
+                  </button>
+                ))}
+              </React.Fragment>
+            ))}
+            {!total && (
+              <div className="empty" style={{ border: 0 }}>
+                <b>No match</b>
+                {q.trim() && <Btn size="sm" onClick={() => pick(q.trim())}>Use “{q.trim()}”</Btn>}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

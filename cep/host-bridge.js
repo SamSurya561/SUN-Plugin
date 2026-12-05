@@ -41,6 +41,8 @@
         renders: path.join(ROOT, "Renders"),      // text clips rendered by the plugin
         guides: path.join(ROOT, "Guides"),
         downloads: path.join(ROOT, "Downloads"),
+        speech: path.join(ROOT, "Speech"),        // whisper.cpp engine + models for auto captions
+        captions: path.join(ROOT, "Captions"),    // transcripts and .srt files
     };
     var STATE_FILE = path.join(ROOT, "state.json");
     var BIN = path.join(extPath, "bin");
@@ -241,6 +243,177 @@
                 resolve(list);
             });
         });
+    }
+
+    /**
+     * Install the bundled font library into Windows for the current user, so
+     * Premiere's own titles can use the same fonts as SUN's renders.
+     * Per-user fonts live in %LOCALAPPDATA%\Microsoft\Windows\Fonts and are
+     * registered under HKCU, so no admin rights are needed. Files that are
+     * already installed are skipped. Premiere picks them up after a restart.
+     */
+    function installFonts() {
+        return new Promise(function (resolve) {
+            if (process.platform !== "win32") return resolve({ ok: false, error: "Installing fonts is only supported on Windows." });
+            var src = path.join(extPath, "fonts");
+            var manifest;
+            try { manifest = JSON.parse(fs.readFileSync(path.join(src, "fonts.json"), "utf8")); }
+            catch (e) { return resolve({ ok: false, error: "The SUN font library is missing from this install." }); }
+            var local = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+            var dest = mkdir(path.join(local, "Microsoft", "Windows", "Fonts"));
+            var entries = [], installed = 0, skipped = 0;
+            manifest.families.forEach(function (fam) {
+                fam.files.forEach(function (f) {
+                    var from = path.join(src, f.file), base = path.basename(f.file), to = path.join(dest, base);
+                    try {
+                        var size = fs.statSync(from).size;
+                        if (fs.existsSync(to) && fs.statSync(to).size === size) skipped++;
+                        else { fs.copyFileSync(from, to); installed++; }
+                        entries.push([base.replace(/\.(ttf|otf)$/i, "") + (/\.otf$/i.test(base) ? " (OpenType)" : " (TrueType)"), to]);
+                    } catch (e) { /* skip a file that will not copy; carry on with the rest */ }
+                });
+            });
+            if (!entries.length) return resolve({ ok: false, error: "No font files could be copied." });
+            // One .reg import registers every file in a single step.
+            var esc = function (s) { return s.replace(/\\/g, "\\\\").replace(/"/g, '\\"'); };
+            var reg = "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts]\r\n" +
+                entries.map(function (e) { return '"' + esc(e[0]) + '"="' + esc(e[1]) + '"'; }).join("\r\n") + "\r\n";
+            var regFile = path.join(os.tmpdir(), "sun-fonts-" + Date.now() + ".reg");
+            try { fs.writeFileSync(regFile, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(reg, "utf16le")])); }
+            catch (e) { return resolve({ ok: false, error: "Could not prepare the font registration: " + e.message }); }
+            cp.execFile("reg.exe", ["import", regFile], { windowsHide: true }, function (err) {
+                try { fs.unlinkSync(regFile); } catch (e) {}
+                if (err) return resolve({ ok: false, error: "Windows refused the font registration: " + (err.message || err) });
+                state.fonts = null;   // refresh the installed-font list next time
+                save();
+                resolve({ ok: true, installed: installed, skipped: skipped, families: manifest.families.length });
+            });
+        });
+    }
+
+    /* ───────────────────────────── auto captions ────────────────────────── */
+
+    // whisper.cpp (MIT) runs speech recognition locally; nothing is uploaded.
+    // Pinned to one official release build so every install gets the same engine.
+    var WHISPER_ZIP = "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip";
+    var WHISPER_MODELS = {
+        base: { url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin", mb: 148 },
+        small: { url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin", mb: 488 },
+    };
+
+    function findFile(dir, names, depth) {
+        if (depth > 4 || !fs.existsSync(dir)) return null;
+        var ents = fs.readdirSync(dir, { withFileTypes: true }), i;
+        for (i = 0; i < ents.length; i++) if (ents[i].isFile() && names.indexOf(ents[i].name.toLowerCase()) >= 0) return path.join(dir, ents[i].name);
+        for (i = 0; i < ents.length; i++) if (ents[i].isDirectory()) { var hit = findFile(path.join(dir, ents[i].name), names, depth + 1); if (hit) return hit; }
+        return null;
+    }
+    function whisperExe() { return findFile(path.join(DIR.speech, "engine"), ["whisper-cli.exe", "main.exe"], 0); }
+    function modelPath(name) { return path.join(DIR.speech, "ggml-" + name + ".bin"); }
+
+    /** Download with redirects to a .part file, renamed when complete. */
+    function downloadTo(url, dest, onPct, redirects) {
+        redirects = redirects === undefined ? 6 : redirects;
+        return new Promise(function (resolve, reject) {
+            https.get(url, { headers: { "User-Agent": "SUN-Plugin" } }, function (res) {
+                if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects > 0) {
+                    res.resume();
+                    return resolve(downloadTo(new URL(res.headers.location, url).toString(), dest, onPct, redirects - 1));
+                }
+                if (res.statusCode !== 200) { res.resume(); return reject(new Error("Download failed (" + res.statusCode + ")")); }
+                var total = Number(res.headers["content-length"]) || 0, got = 0, tmp = dest + ".part";
+                var out = fs.createWriteStream(tmp);
+                res.on("data", function (c) { got += c.length; if (total && onPct) onPct(got / total); });
+                res.pipe(out);
+                out.on("finish", function () { out.close(function () { try { fs.renameSync(tmp, dest); resolve(dest); } catch (e) { reject(e); } }); });
+                out.on("error", reject);
+                res.on("error", reject);
+            }).on("error", reject);
+        });
+    }
+
+    function captionsStatus() {
+        var models = Object.keys(WHISPER_MODELS).filter(function (m) { return fs.existsSync(modelPath(m)); });
+        return { engine: !!whisperExe(), models: models, sizes: { base: WHISPER_MODELS.base.mb, small: WHISPER_MODELS.small.mb } };
+    }
+
+    /** Fetch the engine (if missing) and a model. onEvent({ type: "progress", pct, label } | { type: "done" } | { type: "error", message }). */
+    function setupCaptions(model, onEvent) {
+        var m = WHISPER_MODELS[model] ? model : "base";
+        var chain = Promise.resolve();
+        if (!whisperExe()) {
+            var zip = path.join(DIR.speech, "whisper.zip"), eng = mkdir(path.join(DIR.speech, "engine"));
+            chain = chain.then(function () { return downloadTo(WHISPER_ZIP, zip, function (p) { onEvent({ type: "progress", pct: p * 10, label: "Downloading the speech engine…" }); }); })
+                .then(function () {
+                    onEvent({ type: "progress", pct: 10, label: "Unpacking…" });
+                    return new Promise(function (resolve, reject) {
+                        cp.execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Expand-Archive -LiteralPath '" + zip.replace(/'/g, "''") + "' -DestinationPath '" + eng.replace(/'/g, "''") + "' -Force"], { windowsHide: true }, function (err) {
+                            try { fs.unlinkSync(zip); } catch (e) {}
+                            if (err || !whisperExe()) return reject(new Error("Could not unpack the speech engine."));
+                            resolve();
+                        });
+                    });
+                });
+        }
+        if (!fs.existsSync(modelPath(m))) {
+            chain = chain.then(function () { return downloadTo(WHISPER_MODELS[m].url, modelPath(m), function (p) { onEvent({ type: "progress", pct: 10 + p * 90, label: "Downloading the " + m + " speech model (" + WHISPER_MODELS[m].mb + " MB)…" }); }); });
+        }
+        chain.then(function () { onEvent({ type: "done" }); }, function (e) { onEvent({ type: "error", message: e.message || String(e) }); });
+    }
+
+    /**
+     * Transcribe the selected timeline clip. Resolves with
+     * { ok, words: [{ w, s, e }] (seconds from the clip's start on the timeline), source }.
+     */
+    function transcribe(opts, onEvent) {
+        opts = opts || {};
+        return jsx("sunCaptionSource").then(function (src) {
+            if (!src || !src.ok) return src || { ok: false, error: "Could not read the selected clip." };
+            var exe = whisperExe(), model = modelPath(opts.model || "base");
+            if (!exe || !fs.existsSync(model)) return { ok: false, error: "Set up the speech engine first." };
+            var base = path.join(os.tmpdir(), "sun-cap-" + Date.now()), wav = base + ".wav";
+            var len = src.duration * (src.speed || 1);
+            onEvent({ type: "progress", pct: 2, label: "Extracting the audio…" });
+            return new Promise(function (resolve) {
+                var ff = cp.spawn(tool("ffmpeg"), ["-y", "-v", "error", "-ss", String(src.inPoint), "-t", String(len), "-i", src.path, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav], { windowsHide: true });
+                var ferr = "";
+                ff.stderr.on("data", function (d) { ferr += d; });
+                ff.on("error", function (e) { resolve({ ok: false, error: "ffmpeg could not start: " + e.message }); });
+                ff.on("close", function (code) {
+                    if (code !== 0 || !fs.existsSync(wav)) return resolve({ ok: false, error: "Could not read audio from this clip. " + ferr.slice(-200) });
+                    onEvent({ type: "progress", pct: 5, label: "Listening…" });
+                    var args = ["-m", model, "-f", wav, "-l", opts.lang || "auto", "-ml", "1", "-sow", "-oj", "-of", base, "-pp", "-t", String(Math.max(2, Math.min(8, (os.cpus() || []).length - 1)))];
+                    if (opts.translate) args.push("-tr");
+                    var wp = cp.spawn(exe, args, { windowsHide: true, cwd: path.dirname(exe) }), werr = "";
+                    jobs.captions = wp;
+                    var onOut = function (d) {
+                        werr += d;
+                        var m = String(d).match(/progress\s*=\s*(\d+)%/g);
+                        if (m) onEvent({ type: "progress", pct: 5 + Number(m[m.length - 1].replace(/\D/g, "")) * 0.95, label: "Listening…" });
+                    };
+                    wp.stderr.on("data", onOut); wp.stdout.on("data", onOut);
+                    wp.on("error", function (e) { resolve({ ok: false, error: "The speech engine could not start: " + e.message }); });
+                    wp.on("close", function (code2) {
+                        delete jobs.captions;
+                        try { fs.unlinkSync(wav); } catch (e) {}
+                        var jf = base + ".json", data = null;
+                        try { data = JSON.parse(fs.readFileSync(jf, "utf8")); fs.unlinkSync(jf); } catch (e) {}
+                        if (!data) return resolve({ ok: false, cancelled: code2 === null, error: code2 === null ? "Stopped." : "Transcription failed. " + werr.slice(-240) });
+                        var k = 1 / (src.speed || 1);
+                        var words = (data.transcription || []).map(function (seg) {
+                            return { w: seg.text, s: (seg.offsets.from / 1000) * k, e: (seg.offsets.to / 1000) * k };
+                        });
+                        resolve({ ok: true, words: words, source: src, language: (data.result && data.result.language) || opts.lang });
+                    });
+                });
+            });
+        });
+    }
+
+    function saveSRT(text, name) {
+        var file = path.join(DIR.captions, safeName(name || "Captions") + " " + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".srt");
+        fs.writeFileSync(file, "﻿" + text, "utf8");
+        return file;
     }
 
     /* ───────────────────────────── ffmpeg encoder ───────────────────────── */
@@ -445,12 +618,31 @@
         clipOp: function (op) { return jsx("sunClipOp", op); },
         applyMotion: function (data) { return jsx("sunApplyMotion", JSON.stringify(data)); },
         clearMotion: function () { return jsx("sunClearMotion"); },
+        transition: function (data) { return jsx("sunTransition", JSON.stringify(data)); },
         easeKeys: function (samples) { return jsx("sunEaseKeys", JSON.stringify({ samples: samples })); },
         mogrtParams: function () { return jsx("sunGetMogrtParams"); },
         setMogrtParam: function (index, value) { return jsx("sunSetMogrtParam", index, JSON.stringify(value)); },
 
         /* text */
         fonts: fonts,
+        installFonts: installFonts,
+        captionsStatus: captionsStatus,
+        setupCaptions: setupCaptions,
+        transcribe: transcribe,
+        cancelTranscribe: function () { if (jobs.captions) { try { jobs.captions.kill(); } catch (e) {} } },
+        saveSRT: saveSRT,
+        importCaptions: function (file, start) { return jsx("sunImportCaptions", file, Number(start) || 0); },
+        /** Pick a logo image and return it as a data URL (keeps the canvas untainted for renders). */
+        pickLogo: function () {
+            var f = pick(false, false, "Choose your logo", ["png", "jpg", "jpeg", "webp", "svg"]);
+            if (!f) return Promise.resolve(null);
+            try {
+                var st = fs.statSync(f[0]);
+                if (st.size > 3 * 1024 * 1024) return Promise.resolve({ error: "That image is over 3 MB. Use a smaller PNG." });
+                var ext = path.extname(f[0]).slice(1).toLowerCase(), mime = ext === "svg" ? "image/svg+xml" : ext === "jpg" ? "image/jpeg" : "image/" + ext;
+                return Promise.resolve({ src: "data:" + mime + ";base64," + fs.readFileSync(f[0]).toString("base64"), name: path.basename(f[0]) });
+            } catch (e) { return Promise.resolve({ error: e.message }); }
+        },
         createEncoder: createEncoder,
         newRenderPath: function (name) {
             var stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(2, 14);

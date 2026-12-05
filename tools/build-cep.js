@@ -77,6 +77,12 @@ if (!args.includes("--skip-build")) {
     const templates = path.join(ROOT, "assets", "templates");
     if (fs.existsSync(templates)) { console.log("4. Project templates"); copyDir(templates, path.join(BUILD, "templates")); }
 
+    // Bundled font library (tools/fetch-fonts.js). The panel registers these for text
+    // renders and can install them into Windows so Premiere sees them too.
+    const fonts = path.join(ROOT, "assets", "fonts");
+    if (fs.existsSync(path.join(fonts, "fonts.json"))) { console.log("5. Fonts"); console.log(`   ${copyDir(fonts, path.join(BUILD, "fonts"))} files`); }
+    else console.warn("   ! assets/fonts missing: run `node tools/fetch-fonts.js` to bundle the font library");
+
     console.log("\nBuild folder ready: build/com.sun.plugin\n");
 }
 

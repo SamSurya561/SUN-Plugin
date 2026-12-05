@@ -691,6 +691,7 @@ function sunApplyMotion(json) {
                 if (!prop) continue;
                 var rest = _restValue(prop, clip), mul = d.mul || 0, add = d.add || 0, keys = [];
 
+                if (d.rel) for (k = 0; k < d.rel.length; k++) keys.push([cin + d.rel[k][0] * Math.max(0, dur - _frame(seq)), d.rel[k][1]]);   // fractions of the clip length
                 if (d["in"]) for (k = 0; k < d["in"].length; k++) if (d["in"][k][0] <= dur) keys.push([cin + d["in"][k][0], d["in"][k][1]]);
                 if (d.abs) for (k = 0; k < d.abs.length; k++) if (d.abs[k][0] <= dur) keys.push([cin + d.abs[k][0], d.abs[k][1]]);
                 if (d.out) { var o0 = Math.max(0, dur - d.outDur); for (k = 0; k < d.out.length; k++) keys.push([cin + o0 + d.out[k][0], d.out[k][1]]); }
@@ -1037,4 +1038,156 @@ function sunSetMogrtParam(index, valueJson) {
 }
 
 /** Run a short script for diagnostics (used by tools/ppro-eval.js only). */
+/* ═══════════════════════════ TRANSITIONS ═══════════════════════════ */
+
+/**
+ * The cut to transition: two selected neighbours, else the cut under the
+ * playhead on the topmost unlocked video track that has one.
+ */
+function _findCut(seq) {
+    var f = _frame(seq), p = seq.getPlayerPosition().seconds, ti, i, cl, a, b;
+    var sel = _selection(seq, true);
+    if (sel.length === 2) {
+        a = sel[0].start.seconds < sel[1].start.seconds ? sel[0] : sel[1];
+        b = a === sel[0] ? sel[1] : sel[0];
+        var la = _locate(seq, a), lb = _locate(seq, b);
+        if (la && lb && la.track === lb.track && Math.abs(a.end.seconds - b.start.seconds) < f * 1.5) return { a: a, b: b, track: la.track };
+    }
+    for (ti = seq.videoTracks.numTracks - 1; ti >= 0; ti--) {
+        var tr = seq.videoTracks[ti];
+        if (_locked(tr)) continue;
+        cl = tr.clips;
+        for (i = 0; i < cl.numItems - 1; i++) {
+            a = cl[i]; b = cl[i + 1];
+            if (Math.abs(a.end.seconds - b.start.seconds) < f * 1.5 && Math.abs(a.end.seconds - p) < f * 3) return { a: a, b: b, track: ti };
+        }
+    }
+    return null;
+}
+
+function _tc(seq, sec) {
+    var fps = Math.round(_fps(seq)), fr = Math.max(1, Math.round(sec * _fps(seq)));
+    var s = Math.floor(fr / fps), ff = fr % fps;
+    function p2(n) { return (n < 10 ? "0" : "") + n; }
+    return "00:00:" + p2(s) + ":" + p2(ff);
+}
+
+/** A clip's component by display name, adding the effect through QE when it is missing. */
+function _effect(seq, clip, track, name, add) {
+    var hit = null;
+    _each(clip.components, function (c) { if (c.displayName === name) hit = c; });
+    if (hit || !add) return hit;
+    var q = _qeClip(track, clip.start.seconds), fx = null;
+    try { fx = qe.project.getVideoEffectByName(name); } catch (e0) {}
+    if (!q || !fx) return null;
+    q.addVideoEffect(fx);
+    _each(clip.components, function (c) { if (c.displayName === name) hit = c; });
+    return hit;
+}
+function _propByName(comp, name) {
+    var hit = null;
+    _each(comp.properties, function (p) { if (p.displayName === name) { hit = p; return false; } });
+    return hit;
+}
+
+/**
+ * json: { kind: "native", name, dur }  or
+ *       { kind: "keys", half, a: [spec], b: [spec] } where spec is
+ *       { c: "motion"|"opacity", i } or { fx: "Gaussian Blur", p: "Blurriness", set: { "Repeat Edge Pixels": true } }
+ *       plus mul, add and keys: [[u, k]] (u = 0..1 across the half on that side).
+ */
+function sunTransition(json) {
+    try {
+        var seq = _seq();
+        if (!seq) return _err("Open a sequence first.");
+        var d = SUNJSON.parse(json), cut = _findCut(seq);
+        if (!cut) return _err("Put the playhead on a cut between two clips (or select the two clips).");
+
+        if (d.kind === "native") {
+            app.enableQE();
+            var tr = null;
+            try { tr = qe.project.getVideoTransitionByName(d.name); } catch (e0) {}
+            if (!tr) return _err("Premiere has no transition called " + d.name + ".");
+            var qb = _qeClip(cut.track, cut.b.start.seconds);
+            if (!qb) return _err("Could not reach the clip after the cut.");
+            qb.addTransition(tr, true, _tc(seq, d.dur || 0.5), "00:00:00:00", 0.5, false, true);
+            return _ok({ track: "V" + (cut.track + 1), at: cut.b.start.seconds });
+        }
+
+        var half = Math.max(_frame(seq) * 2, d.half || 0.25), sides = [["a", cut.a], ["b", cut.b]], n = 0;
+        for (var s = 0; s < 2; s++) {
+            var clip = sides[s][1], specs = d[sides[s][0]] || [];
+            var len = clip.end.seconds - clip.start.seconds, h = Math.min(half, len / 2);
+            var t0 = sides[s][0] === "a" ? clip.inPoint.seconds + len - h : clip.inPoint.seconds;
+            for (var k = 0; k < specs.length; k++) {
+                var sp = specs[k], prop = null;
+                if (sp.fx) {
+                    var comp = _effect(seq, clip, cut.track, sp.fx, true);
+                    if (!comp) continue;
+                    if (sp.set) for (var nm in sp.set) { var sx = _propByName(comp, nm); if (sx) try { sx.setValue(sp.set[nm], true); } catch (e1) {} }
+                    prop = _propByName(comp, sp.p);
+                } else {
+                    var c2 = sp.c === "opacity" ? _opacity(clip) : _motion(clip);
+                    prop = c2 ? c2.properties[sp.i] : null;
+                }
+                if (!prop) continue;
+                var rest = _restValue(prop, clip);
+                prop.setTimeVarying(true);
+                for (var q = 0; q < sp.keys.length; q++) {
+                    var t = _time(t0 + sp.keys[q][0] * h);
+                    prop.addKey(t);
+                    prop.setValueAtKey(t, _valAt(rest, sp.mul || 0, sp.add || 0, sp.keys[q][1]), q === sp.keys.length - 1);
+                }
+                n++;
+            }
+        }
+        return _ok({ track: "V" + (cut.track + 1), at: cut.b.start.seconds, props: n });
+    } catch (e) { return _err(e); }
+}
+
+/* ═══════════════════════════ CAPTIONS ═══════════════════════════ */
+
+/**
+ * The selected clip's source media and timing, for transcription.
+ * Prefers an audio clip, then a video clip, so a linked A/V pair works too.
+ */
+function sunCaptionSource() {
+    try {
+        var seq = _seq();
+        if (!seq) return _err("Open a sequence first.");
+        var sel = _selection(seq, false);
+        if (!sel.length) return _err("Select the clip with the speech on the timeline first.");
+        var pickClip = null, i;
+        for (i = 0; i < sel.length && !pickClip; i++) if (!_isVideo(sel[i])) pickClip = sel[i];
+        if (!pickClip) pickClip = sel[0];
+        var item = pickClip.projectItem, p = "";
+        try { p = item ? item.getMediaPath() : ""; } catch (e0) {}
+        if (!p) return _err("That clip has no media file (a nested sequence or a graphic). Select the clip that holds the audio.");
+        var speed = 1;
+        try { speed = pickClip.getSpeed(); } catch (e1) {}
+        return _ok({
+            path: p, name: pickClip.name,
+            inPoint: pickClip.inPoint.seconds,
+            start: pickClip.start.seconds,
+            duration: pickClip.end.seconds - pickClip.start.seconds,
+            speed: speed || 1,
+            fps: _fps(seq), width: seq.frameSizeHorizontal, height: seq.frameSizeVertical,
+        });
+    } catch (e) { return _err(e); }
+}
+
+/** Import an .srt and lay it on a new captions track starting at `start` seconds. */
+function sunImportCaptions(path, start) {
+    try {
+        var seq = _seq();
+        if (!seq) return _err("Open a sequence first.");
+        var item = _importItem(path, "Captions");
+        if (typeof seq.createCaptionTrack !== "function") return _err("This version of Premiere cannot create caption tracks from scripts. Drag the .srt from the SUN > Captions bin onto the timeline instead.");
+        var fmt = (typeof Sequence !== "undefined" && Sequence.CAPTION_FORMAT_SUBTITLE) ? Sequence.CAPTION_FORMAT_SUBTITLE : undefined;
+        var ok = fmt !== undefined ? seq.createCaptionTrack(item, Number(start) || 0, fmt) : seq.createCaptionTrack(item, Number(start) || 0);
+        if (ok === false) return _err("Premiere did not create the caption track.");
+        return _ok({});
+    } catch (e) { return _err(e); }
+}
+
 function sunPing() { return _ok({ version: app.version, build: app.build }); }

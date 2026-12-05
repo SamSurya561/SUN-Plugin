@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search, Plus, Heart, FolderPlus, FilePlus, Trash2, Music, Film, Image as ImageIcon, Palette, Type, X, Wand2 } from "lucide-react";
+import { Search, Plus, Heart, FolderPlus, FilePlus, Trash2, Music, Film, Image as ImageIcon, Palette, Type, X, Wand2, Bookmark, Check, ArrowUpDown } from "lucide-react";
 import { host } from "../host";
-import { Btn, Card, cx, useRun, useToast } from "../ui";
+import { Btn, Card, Select, cx, useRun, useToast } from "../ui";
 
 const TYPES = [
   ["all", "All"], ["mogrt", "Titles"], ["sfx", "SFX"], ["element", "Elements"], ["overlay", "Overlays"],
@@ -27,7 +27,7 @@ function playSound(url, onEnd) {
 }
 function stopSound() { if (player) { player.pause(); if (player._end) player._end(); player = null; } }
 
-function Tile({ item, onInsert, onFav, onRemove }) {
+function Tile({ item, onInsert, onFav, onRemove, onCollect, collected }) {
   const [hover, setHover] = useState(false);
   const [playing, setPlaying] = useState(false);
   const Icon = KIND_ICON[item.kind] || Film;
@@ -58,6 +58,7 @@ function Tile({ item, onInsert, onFav, onRemove }) {
         {item.dur ? <span className="badge">{fmtDur(item.dur)}</span> : null}
         <div className={cx("acts", item.favorite && "keep")}>
           {(hover || item.favorite) && <button type="button" className={item.favorite ? "fav" : ""} aria-label={item.favorite ? "Remove from favorites" : "Add to favorites"} onClick={(e) => { e.stopPropagation(); onFav(item); }}><Heart size={12} fill={item.favorite ? "currentColor" : "none"} /></button>}
+          {hover && <button type="button" className={collected ? "fav" : ""} aria-label="Add to a collection" onClick={(e) => { e.stopPropagation(); onCollect(item); }}><Bookmark size={12} fill={collected ? "currentColor" : "none"} /></button>}
           {hover && item.type === "user" && <button type="button" aria-label="Remove from My Assets" onClick={(e) => { e.stopPropagation(); onRemove(item); }}><Trash2 size={12} /></button>}
           {hover && <button type="button" aria-label={isLut ? "Apply to selected clips" : "Add to timeline"} onClick={(e) => { e.stopPropagation(); onInsert(item); }}>{isLut ? <Wand2 size={12} /> : <Plus size={13} />}</button>}
         </div>
@@ -79,6 +80,27 @@ export default function Library() {
   const [folder, setFolder] = useState("General");
   const more = useRef(null);
   const scroller = useRef(null);
+  const searchRef = useRef(null);
+  const [collections, setCollections] = useState(() => host.pref("collections", []));
+  const [collecting, setCollecting] = useState(null);   // item being added to collections
+  const [newCol, setNewCol] = useState("");
+  const [sort, setSort] = useState(() => host.pref("libSort", "default"));
+  const [tileSize, setTileSize] = useState(() => host.pref("libTile", 1));
+  useEffect(() => { host.setPref("collections", collections); }, [collections]);
+  useEffect(() => { host.setPref("libSort", sort); host.setPref("libTile", tileSize); }, [sort, tileSize]);
+  useEffect(() => {
+    const key = (e) => { if (e.key === "/" && document.activeElement && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); if (searchRef.current) searchRef.current.focus(); } };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, []);
+  const inCollection = (id) => collections.some((c) => c.ids.includes(id));
+  const toggleIn = (name, id) => setCollections((cs) => cs.map((c) => (c.name !== name ? c : { ...c, ids: c.ids.includes(id) ? c.ids.filter((x) => x !== id) : [...c.ids, id] })));
+  const createCol = (id) => {
+    const name = newCol.trim();
+    if (!name) return;
+    setCollections((cs) => (cs.some((c) => c.name === name) ? cs : [...cs, { name, ids: id ? [id] : [] }]));
+    setNewCol("");
+  };
 
   const reload = useCallback(() => host.library().then(setLib), []);
   useEffect(() => { reload(); return stopSound; }, [reload]);
@@ -93,11 +115,12 @@ export default function Library() {
     if (type === "all") return lib.items;
     if (type === "fav") return lib.items.filter((it) => it.favorite);
     if (type === "recent") { const by = new Map(lib.items.map((it) => [it.id, it])); return lib.recent.map((id) => by.get(id)).filter(Boolean); }
+    if (type.startsWith("col:")) { const c = collections.find((x) => "col:" + x.name === type); const ids = new Set(c ? c.ids : []); return lib.items.filter((it) => ids.has(it.id)); }
     return lib.items.filter((it) => it.type === type);
-  }, [lib, type]);
+  }, [lib, type, collections]);
 
   const cats = useMemo(() => {
-    if (type === "all" || type === "fav" || type === "recent") return [];
+    if (type === "all" || type === "fav" || type === "recent" || type.startsWith("col:")) return [];
     const m = new Map();
     for (const it of inType) m.set(it.cat, (m.get(it.cat) || 0) + 1);
     return [...m.entries()];
@@ -105,13 +128,19 @@ export default function Library() {
 
   const shown = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    return inType.filter((it) => {
+    const list = inType.filter((it) => {
       if (cat && it.cat !== cat) return false;
       if (!words.length) return true;
       const hay = (it.name + " " + it.cat + " " + (it.tags || []).join(" ")).toLowerCase();
       return words.every((w) => hay.includes(w));
     });
-  }, [inType, cat, q]);
+    const out = list.slice();
+    if (sort === "name") out.sort((a, b) => a.name.localeCompare(b.name));
+    else if (sort === "short") out.sort((a, b) => (a.dur || 0) - (b.dur || 0));
+    else if (sort === "long") out.sort((a, b) => (b.dur || 0) - (a.dur || 0));
+    else if (sort === "fav") out.sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0));
+    return out;
+  }, [inType, cat, q, sort]);
 
   useEffect(() => { setLimit(PAGE); if (scroller.current) scroller.current.scrollTop = 0; }, [type, cat, q]);
   useEffect(() => {
@@ -122,6 +151,7 @@ export default function Library() {
   }, [shown.length, limit]);
 
   const pickType = (t) => { setType(t); setCat(null); host.setPref("libType", t); };
+  const deleteCol = (name) => { setCollections((cs) => cs.filter((c) => c.name !== name)); if (type === "col:" + name) pickType("all"); };
   const insert = (it) => run(host.insert(it), (r) => (it.type === "lut" || it.kind === "lut" ? `Applied ${it.name} to ${r.applied} clip${r.applied === 1 ? "" : "s"}` : `Added to ${r.track} in free space`)).then(reload);
   const fav = (it) => { host.toggleFavorite(it.id); reload(); };
   const remove = (it) => host.removeUserAsset(it.id).then(() => { toast("Removed from My Assets"); reload(); });
@@ -133,7 +163,7 @@ export default function Library() {
         <div className="row">
           <div className="search grow">
             <Search size={14} />
-            <input className="input" placeholder={`Search ${counts.all} assets`} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search assets" />
+            <input ref={searchRef} className="input" placeholder={`Search ${counts.all} assets  ( / )`} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search assets" />
           </div>
           {q && <Btn kind="ghost" icon={X} aria-label="Clear search" onClick={() => setQ("")} />}
           <Btn icon={FolderPlus} onClick={() => setAdding((a) => !a)} aria-expanded={adding}>Add mine</Btn>
@@ -153,7 +183,32 @@ export default function Library() {
           {TYPES.filter(([t]) => t === "all" || t === "user" || counts[t]).map(([t, label]) => (
             <button key={t} type="button" role="tab" aria-selected={type === t} className={cx("chip", type === t && "on")} onClick={() => pickType(t)}>{label}<small>{counts[t] || 0}</small></button>
           ))}
+          {collections.map((c) => (
+            <button key={"col:" + c.name} type="button" role="tab" aria-selected={type === "col:" + c.name} className={cx("chip", type === "col:" + c.name && "on")} onClick={() => pickType("col:" + c.name)}><Bookmark size={11} />{c.name}<small>{c.ids.length}</small></button>
+          ))}
         </div>
+        <div className="row libtools">
+          <ArrowUpDown size={13} className="dimicon" />
+          <div style={{ width: 130 }}><Select value={sort} onChange={setSort} aria-label="Sort" options={[["default", "Default order"], ["name", "Name A–Z"], ["short", "Shortest first"], ["long", "Longest first"], ["fav", "Favorites first"]]} /></div>
+          <span className="grow" />
+          {type.startsWith("col:") && <Btn size="sm" kind="ghost" className="danger" icon={Trash2} onClick={() => deleteCol(type.slice(4))}>Delete collection</Btn>}
+          <input type="range" className="sizer" min={0} max={2} step={1} value={tileSize} onChange={(e) => setTileSize(Number(e.target.value))} aria-label="Tile size" title="Tile size" />
+        </div>
+        {collecting && (
+          <Card title={"Add “" + collecting.name + "” to"} className="pop" right={<button type="button" aria-label="Close" onClick={() => setCollecting(null)}><X size={13} /></button>}>
+            <div className="list">
+              {collections.map((c) => {
+                const on = c.ids.includes(collecting.id);
+                return <button key={c.name} type="button" className={cx("item", on && "on")} onClick={() => toggleIn(c.name, collecting.id)}><Bookmark size={13} /><span className="t">{c.name}</span>{on && <Check size={13} />}<small>{c.ids.length}</small></button>;
+              })}
+              {!collections.length && <p className="hint">Collections are your own boards, like “Wedding pack” or “Client A”.</p>}
+            </div>
+            <div className="row">
+              <input className="input grow" autoFocus placeholder="New collection" value={newCol} onChange={(e) => setNewCol(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") createCol(collecting.id); }} />
+              <Btn kind="primary" icon={Plus} disabled={!newCol.trim()} onClick={() => createCol(collecting.id)}>Add</Btn>
+            </div>
+          </Card>
+        )}
         {cats.length > 1 && (
           <div className="chips" aria-label="Category">
             <button type="button" className={cx("chip", !cat && "on")} onClick={() => setCat(null)}>All</button>
@@ -173,8 +228,8 @@ export default function Library() {
           </div>
         ) : (
           <>
-            <div className="grid">
-              {shown.slice(0, limit).map((it) => <Tile key={it.id} item={it} onInsert={insert} onFav={fav} onRemove={remove} />)}
+            <div className={cx("grid", "size-" + tileSize)}>
+              {shown.slice(0, limit).map((it) => <Tile key={it.id} item={it} onInsert={insert} onFav={fav} onRemove={remove} onCollect={setCollecting} collected={inCollection(it.id)} />)}
             </div>
             {limit < shown.length && <div ref={more} style={{ height: 1 }} />}
           </>

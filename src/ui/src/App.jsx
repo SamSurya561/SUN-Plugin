@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { LayoutGrid, Type, Move3d, Ruler, Wrench, Download } from "lucide-react";
+import { LayoutGrid, Type, Subtitles as Captions, Move3d, Ruler, Wrench, Download } from "lucide-react";
 import { host } from "./host";
-import { Card, ToastHost, cx } from "./ui";
+import { Card, ToastHost, cx, useThumb } from "./ui";
+import { loadBundledFonts } from "./engine/fonts";
 import Library from "./tabs/Library";
 import TextTab from "./tabs/TextTab";
+import CaptionsTab from "./tabs/CaptionsTab";
 import MotionTab from "./tabs/MotionTab";
 import GuidesTab from "./tabs/GuidesTab";
 import ToolsTab from "./tabs/ToolsTab";
@@ -12,6 +14,7 @@ import DownloadTab from "./tabs/DownloadTab";
 const TABS = [
   ["library", "Library", LayoutGrid],
   ["text", "Text", Type],
+  ["captions", "Captions", Captions],
   ["motion", "Motion", Move3d],
   ["guides", "Guides", Ruler],
   ["tools", "Tools", Wrench],
@@ -54,6 +57,23 @@ export default function App() {
   const [unpack, setUnpack] = useState(null);
   const [ready, setReady] = useState(false);
   const seq = useSequence();
+  const [navRow, navThumb] = useThumb(Math.max(0, TABS.findIndex(([id]) => id === tab)));
+
+  // Register the bundled font library once; the text preview redraws when it lands.
+  useEffect(() => { loadBundledFonts(); }, []);
+
+  // Layout boxes must never scroll. Focusing a control (a switch, a field) makes the
+  // browser scroll it into view, and it will scroll overflow-hidden boxes too, which
+  // pushed the whole panel up. Only the real scroll areas may keep a scroll offset.
+  useEffect(() => {
+    const pin = (e) => {
+      const el = e.target === document ? document.scrollingElement : e.target;
+      if (!el || !el.matches) return;
+      if (el.matches("html, body, #root, .app, .page, .tl, .tl-main, .tl-side, .view.flush")) { el.scrollTop = 0; el.scrollLeft = 0; }
+    };
+    document.addEventListener("scroll", pin, true);
+    return () => document.removeEventListener("scroll", pin, true);
+  }, []);
 
   // First launch after a manual install: unpack the bundled assets.
   useEffect(() => {
@@ -72,19 +92,23 @@ export default function App() {
             <i />{seq ? <><b>{seq.name}</b><span>{seq.width}×{seq.height} · {Math.round(seq.fps * 100) / 100} fps</span></> : <b>No sequence</b>}
           </div>
         </header>
-        <nav className="nav" role="tablist" aria-label="SUN sections">
+        <nav className="nav" role="tablist" aria-label="SUN sections" ref={navRow}>
+          {navThumb}
           {TABS.map(([id, label, Icon]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => pick(id)} title={label}>
               <Icon size={16} /><span>{label}</span>
             </button>
           ))}
         </nav>
-        {ready && tab === "library" && <Library />}
-        {tab === "text" && <TextTab seq={seq} />}
-        {tab === "motion" && <MotionTab seq={seq} />}
-        {tab === "guides" && <GuidesTab seq={seq} />}
-        {tab === "tools" && <ToolsTab seq={seq} />}
-        {tab === "download" && <DownloadTab />}
+        <div className="page" key={tab}>
+          {ready && tab === "library" && <Library />}
+          {tab === "text" && <TextTab seq={seq} />}
+          {tab === "captions" && <CaptionsTab seq={seq} />}
+          {tab === "motion" && <MotionTab seq={seq} />}
+          {tab === "guides" && <GuidesTab seq={seq} />}
+          {tab === "tools" && <ToolsTab seq={seq} />}
+          {tab === "download" && <DownloadTab />}
+        </div>
       </div>
       {unpack !== null && (
         <div className="overlay">

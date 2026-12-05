@@ -9,6 +9,7 @@
     "build:ui": "vite build",
     "build": "node tools/build-cep.js && vite build",
     "pack": "node tools/generate-pack.js",
+    "fonts": "node tools/fetch-fonts.js",
     "install:local": "npm run build && node tools/build-cep.js --install --skip-build",
     "installer": "npm run build && node tools/build-cep.js --installer --skip-build",
     "branding": "node tools/generate-branding.js",

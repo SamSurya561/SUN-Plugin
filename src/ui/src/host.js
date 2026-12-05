@@ -9,7 +9,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const ok = (o) => Promise.resolve({ ok: true, ...(o || {}) });
 
 function createPreviewHost() {
-  let fav = new Set(), user = [], presets = [], curves = [], prefs = {}, guides = [];
+  let fav = new Set(), user = [], presets = [], curves = [], prefs = {}, guides = [], captionsReady = false;
   const seq = { name: "Reel 01", id: "preview", width: 1080, height: 1920, fps: 30, duration: 24, playhead: 2, videoTracks: 3, audioTracks: 3, selected: 2, selectedVideo: 2 };
   let pack = null;
   const load = async () => {
@@ -49,11 +49,41 @@ function createPreviewHost() {
     clipOp: () => ok({ count: 2 }),
     applyMotion: () => ok({ clips: 2 }),
     clearMotion: () => ok({ clips: 2 }),
+    transition: () => ok({ track: "V1", at: 4.2, props: 4 }),
     easeKeys: () => ok({ segments: 3 }),
     mogrtParams: () => Promise.resolve({ ok: false, error: "Select a title on the timeline." }),
     setMogrtParam: () => ok(),
 
     fonts: () => Promise.resolve([]),
+    // auto captions stand-ins: a short fake transcript so the whole flow can be designed in the browser
+    captionsStatus: () => ({ engine: captionsReady, models: captionsReady ? ["base"] : [], sizes: { base: 148, small: 488 } }),
+    setupCaptions: (model, onEvent) => {
+      let p = 0;
+      const tm = setInterval(() => { p += 12; if (p >= 100) { clearInterval(tm); captionsReady = true; onEvent({ type: "done" }); } else onEvent({ type: "progress", pct: p, label: "Downloading the speech model…" }); }, 120);
+    },
+    transcribe: async (opts, onEvent) => {
+      for (let p = 0; p <= 100; p += 20) { onEvent({ type: "progress", pct: p, label: "Listening…" }); await wait(120); }
+      const said = "Hey everyone welcome back to the channel. Today I am going to show you three simple tricks that will completely change the way you edit your videos. Let's get started.";
+      let t = 0.4;
+      const words = said.split(" ").map((w) => { const d = 0.18 + w.length * 0.035; const o = { w: " " + w, s: t, e: t + d }; t += d + (/[.]$/.test(w) ? 0.45 : 0.06); return o; });
+      return { ok: true, words, source: { name: "C9691.MP4", start: 2, duration: t + 0.5, width: 1080, height: 1920, fps: 30 } };
+    },
+    cancelTranscribe() {},
+    saveSRT: (text, name) => "Documents/Sun Plugin/Captions/" + name + ".srt",
+    importCaptions: () => ok(),
+    pickLogo: () => new Promise((resolve) => {
+      const inp = document.createElement("input");
+      inp.type = "file"; inp.accept = "image/*";
+      inp.onchange = () => {
+        const f = inp.files && inp.files[0];
+        if (!f) return resolve(null);
+        const rd = new FileReader();
+        rd.onload = () => resolve({ src: rd.result, name: f.name });
+        rd.readAsDataURL(f);
+      };
+      inp.click();
+    }),
+    installFonts: () => wait(600).then(() => ({ ok: true, installed: 112, skipped: 0, families: 80 })),
     createEncoder: () => ({ write: () => wait(4), finish: () => Promise.resolve("preview.mov"), abort() {} }),
     newRenderPath: (name) => "Renders/SUN Text - " + name + ".mov",
     saveTextSpec() {}, loadTextSpec: () => null,
