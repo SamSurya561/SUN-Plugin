@@ -5,6 +5,7 @@ import { CAPTION_LANGS, DEFAULT_CAPTION_OPTS, chunkWords, cleanWords, renderCapt
 import { TEXT_PRESETS } from "../engine/textPresets";
 import { DEFAULT_TEXT, normalizeSpec } from "../engine/text";
 import { loadBundledFonts } from "../engine/fonts";
+import { hasTamil, toTanglish } from "../engine/tanglish";
 import { Btn, Card, Seg, Select, Slider, Toggle, cx, useAnimation, useRun, useToast } from "../ui";
 import { paintBackdrop, presetThumb, useBox, useWide } from "./TextTab";
 
@@ -24,6 +25,7 @@ export default function CaptionsTab({ seq }) {
   const [opts, setOpts] = useState(() => ({ ...DEFAULT_CAPTION_OPTS, ...host.pref("capOpts", {}) }));
   const [styleName, setStyleName] = useState(() => host.pref("capStyle", "Karaoke Glow"));
   const [edits, setEdits] = useState({});
+  const [script, setScript] = useState(() => host.pref("capScript", "tanglish"));   // Tamil speech: "tanglish" or "tamil"
   const [playing, setPlaying] = useState(true);
   const [fontGen, setFontGen] = useState(0);
   const canvas = useRef(null), stageRef = useRef(null), seekTo = useRef(null), clock = useRef(0), scrub = useRef(null), cancel = useRef(false), buf = useRef(null);
@@ -33,6 +35,7 @@ export default function CaptionsTab({ seq }) {
   useEffect(() => { host.setPref("capModel", model); host.setPref("capLang", lang); }, [model, lang]);
   useEffect(() => { host.setPref("capOpts", opts); }, [opts]);
   useEffect(() => { host.setPref("capStyle", styleName); }, [styleName]);
+  useEffect(() => { host.setPref("capScript", script); setEdits({}); }, [script]);
   useEffect(() => { host.setPref("capLast", result); setEdits({}); }, [result]);
   useEffect(() => { setEdits({}); }, [opts.words, opts.maxChars, opts.gapBreak]);
 
@@ -45,7 +48,10 @@ export default function CaptionsTab({ seq }) {
   ], [custom.length]);
   const style = styles.find((s) => s.name === styleName) || styles.find((s) => s.name === "Karaoke Glow") || styles[1];
 
-  const words = useMemo(() => cleanWords(result ? result.words : []), [result]);
+  const rawWords = useMemo(() => cleanWords(result ? result.words : []), [result]);
+  const isTamil = useMemo(() => rawWords.some((w) => hasTamil(w.w)), [rawWords]);
+  // Tamil speech comes back in Tamil script; Tanglish writes it in English letters
+  const words = useMemo(() => (isTamil && script === "tanglish" ? rawWords.map((w) => ({ ...w, w: toTanglish(w.w) })) : rawWords), [rawWords, isTamil, script]);
   const chunks = useMemo(() => chunkWords(words, opts).map((c) => (edits[c.id] !== undefined ? { ...c, text: edits[c.id] } : c)), [words, opts, edits]);
   const src = result && result.source;
   const W = (src && src.width) || (seq ? seq.width : 1080), H = (src && src.height) || (seq ? seq.height : 1920);
@@ -183,6 +189,12 @@ export default function CaptionsTab({ seq }) {
               ))}
             </div></div>
           </Card>
+          {isTamil && (
+            <Card title="Tamil captions">
+              <Seg value={script} onChange={setScript} options={[["tanglish", "Tanglish  ·  vanakkam"], ["tamil", "Tamil  ·  வணக்கம்"]]} />
+              <p className="hint">Tanglish writes the Tamil you speak in English letters, the way it is typed on phones. Fix any spelling in the transcript below.</p>
+            </Card>
+          )}
           <Card title="Layout">
             <Slider label="Words per caption" min={1} max={8} value={opts.words} onChange={(v) => up("words", v)} />
             <Slider label="Max characters" min={8} max={60} value={opts.maxChars} onChange={(v) => up("maxChars", v)} />
