@@ -915,14 +915,126 @@ function sunSelectedMedia() {
     } catch (e) { return _err(e); }
 }
 /** Point an existing project item at a re-rendered file (updates every use). */
-function sunReplaceMedia(oldPath, newPath) {
+function sunReplaceMedia(oldPath, newPath, newDur) {
     try {
         var it = _findByPath(oldPath);
         if (!it) return _err("The original clip is no longer in the project.");
         if (!it.canChangeMediaPath()) return _err("Premiere will not relink this clip.");
+        var oldKey = _lower(oldPath);
         it.changeMediaPath(new File(newPath).fsName, true);
         try { it.name = new File(newPath).displayName.replace(/\.[^.]+$/, ""); } catch (e0) {}
-        return _ok({});
+        // a longer or shorter design: make every use of the clip match its new length
+        var resized = 0;
+        newDur = Number(newDur) || 0;
+        var seq = _seq();
+        if (seq && newDur > 0) {
+            for (var t = 0; t < seq.videoTracks.numTracks; t++) {
+                _each(seq.videoTracks[t].clips, function (c) {
+                    var p = "";
+                    try { p = c.projectItem ? _lower(c.projectItem.getMediaPath()) : ""; } catch (e1) {}
+                    if (p && (p === _lower(new File(newPath).fsName) || p === oldKey)) {
+                        try { c.end = _time(c.start.seconds + newDur - c.inPoint.seconds); resized++; } catch (e2) {}
+                    }
+                });
+            }
+        }
+        return _ok({ resized: resized });
+    } catch (e) { return _err(e); }
+}
+
+/* ═══════════════════════════ LIVE TEXT ═══════════════════════════ */
+
+/*
+ * Live text is a native Premiere text graphic, editable afterwards in the
+ * Properties panel. The panel writes one small template per title (see
+ * buildLiveMogrt in host-bridge.js) with the text and its style already set;
+ * here each is inserted, placed, and given its entrance as keyframes on the
+ * clip's Motion and Opacity.
+ */
+function _propNamed(comp, re) {
+    var hit = null;
+    _each(comp.properties, function (p) { if (re.test(p.displayName)) { hit = p; return false; } });
+    return hit;
+}
+
+function _key(prop, t, v) { try { prop.addKey(t); prop.setValueAtKey(t, v, true); try { prop.setInterpolationTypeAtKey(t, 5, true); } catch (e1) {} } catch (e) {} }
+
+/** Keyframe the entrance (and an optional fade out) on the clip itself. */
+function _liveEntrance(seq, clip, p) {
+    var t0 = clip.inPoint.seconds, d = p.inDur || 0.4, dur = clip.end.seconds - clip.start.seconds;
+    var motion = _motion(clip), opacity = _opacity(clip);
+    var op = opacity ? opacity.properties[0] : null;
+    var kind = p.entrance;
+    if (op && (kind || p.outFade)) {
+        op.setTimeVarying(true);
+        if (kind) { _key(op, t0, 0); _key(op, t0 + Math.min(d, 0.35), 100); }
+        if (p.outFade && dur > d + p.outFade) { _key(op, t0 + dur - p.outFade, 100); _key(op, t0 + dur, 0); }
+    }
+    if (!kind || kind === "fade" || !motion) return;
+    var pos = _propNamed(motion, /^Position$/i), scale = _propNamed(motion, /^Scale$/i), rot = _propNamed(motion, /^Rotation$/i);
+    var W = seq.frameSizeHorizontal, H = seq.frameSizeVertical, dist = p.distance || 120;
+    var base = pos ? pos.getValue() : [0.5, 0.5];
+    var off = { slideUp: [0, dist / H], slideDown: [0, -dist / H], slideLeft: [dist / W, 0], slideRight: [-dist / W, 0], drop: [0, -2.6 * dist / H] }[kind];
+    if (off && pos) { pos.setTimeVarying(true); _key(pos, t0, [base[0] + off[0], base[1] + off[1]]); _key(pos, t0 + d, base); }
+    var s0 = { pop: 0, zoomIn: 40, zoomOut: 240, rotate: 60, spin: 20 }[kind];
+    if (s0 !== undefined && scale) { var s1 = scale.getValue(); scale.setTimeVarying(true); _key(scale, t0, s0 * s1 / 100); _key(scale, t0 + d, s1); }
+    var r0 = { rotate: -24, spin: -200 }[kind];
+    if (r0 !== undefined && rot) { var r1 = rot.getValue(); rot.setTimeVarying(true); _key(rot, t0, r1 + r0); _key(rot, t0 + d, r1); }
+}
+
+/** Insert one live text graphic from its template file. Returns the clip or throws. */
+function _placeOneLive(seq, p, start, idx) {
+    var f = new File(p.file);
+    if (!f.exists) throw new Error("The live text template was not written.");
+    var aIdx = _freeAudioTrack(seq, start, start + p.dur);
+    var clip = seq.importMGT(f.fsName, _time(start).ticks, idx, Math.max(0, aIdx));
+    if (!clip) throw new Error("Premiere would not insert the text graphic.");
+    try { clip.end = _time(start + p.dur); } catch (e0) {}
+    var text = null;
+    _each(clip.components, function (c) { if (c.matchName === "AE.ADBE Text") { text = c; return false; } });
+    if (text) {
+        // layer position inside the graphic (0..1 of the frame), scale and angle
+        var lp = _propNamed(text, /^Position$/i);
+        if (lp && p.x !== undefined) { try { lp.setValue([p.x, p.y], true); } catch (e1) {} }
+        var ls = _propNamed(text, /^Scale$/i);
+        if (ls && p.scale && p.scale !== 100) { try { ls.setValue(p.scale, true); } catch (e2) {} }
+        var lr = _propNamed(text, /^Rotation$/i);
+        if (lr && p.rotation) { try { lr.setValue(p.rotation, true); } catch (e3) {} }
+    }
+    try { clip.name = String(p.text).replace(/[\r\n]+/g, " ").substr(0, 60); } catch (e4) {}
+    _liveEntrance(seq, clip, p);
+    return clip;
+}
+
+/**
+ * paramsJson: one item or a list (captions). Each item: the fields from
+ * liveParams() plus start (seconds, optional) and dur.
+ * optsJson: { start, offset } — offset shifts every item's start.
+ */
+function sunPlaceLive(paramsJson, optsJson) {
+    try {
+        var seq = _seq();
+        if (!seq) return _err("Open a sequence first.");
+        var list = SUNJSON.parse(paramsJson), o = optsJson ? SUNJSON.parse(optsJson) : {};
+        if (!(list instanceof Array)) list = [list];
+        var play = seq.getPlayerPosition().seconds, offset = Number(o.offset) || 0;
+        var lo = 1e9, hi = 0, i;
+        for (i = 0; i < list.length; i++) {
+            var st = list[i].start !== undefined && list[i].start !== null ? list[i].start + offset : (o.start !== undefined && o.start !== null ? o.start : play);
+            list[i]._s = _snap(seq, st);
+            list[i].dur = Math.max(_frame(seq) * 2, Number(list[i].dur) || 3);
+            lo = Math.min(lo, list[i]._s); hi = Math.max(hi, list[i]._s + list[i].dur);
+        }
+        // one track for the whole set, free over the full span
+        var idx = _freeVideoTrack(seq, lo, hi, true);
+        if (idx < 0) return _err("No free video track and a new one could not be added.");
+        var placed = 0, firstErr = "";
+        for (i = 0; i < list.length; i++) {
+            try { _placeOneLive(seq, list[i], list[i]._s, idx); placed++; }
+            catch (e1) { if (!firstErr) firstErr = String(e1.message || e1); }
+        }
+        if (!placed) return _err(firstErr || "Nothing was placed.");
+        return _ok({ track: "V" + (idx + 1), placed: placed, failed: list.length - placed, error: firstErr });
     } catch (e) { return _err(e); }
 }
 

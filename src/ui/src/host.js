@@ -9,7 +9,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const ok = (o) => Promise.resolve({ ok: true, ...(o || {}) });
 
 function createPreviewHost() {
-  let fav = new Set(), user = [], presets = [], curves = [], prefs = {}, guides = [];
+  let fav = new Set(), user = [], presets = [], curves = [], prefs = {}, guides = [], fontsInstalled = false;
+  const specs = {};
   const speech = { engine: false, installed: [], cloud: {}, downloading: null };
   const seq = { name: "Reel 01", id: "preview", width: 1080, height: 1920, fps: 30, duration: 24, playhead: 2, videoTracks: 3, audioTracks: 3, selected: 2, selectedVideo: 2 };
   let pack = null;
@@ -96,10 +97,24 @@ function createPreviewHost() {
       };
       inp.click();
     }),
-    installFonts: () => wait(600).then(() => ({ ok: true, installed: 112, skipped: 0, families: 80 })),
+    installFonts: () => wait(600).then(() => { fontsInstalled = true; return { ok: true, installed: 112, skipped: 0, families: 80 }; }),
+    fontsStatus: () => ({ installed: fontsInstalled ? 112 : 0, total: 112 }),
+    placeLiveText: (params) => ok({ track: "V4", placed: Array.isArray(params) ? params.length : 1 }),
+    pickSubtitles: () => new Promise((resolve) => {
+      const inp = document.createElement("input");
+      inp.type = "file"; inp.accept = ".srt,.vtt,.txt";
+      inp.onchange = () => {
+        const f = inp.files && inp.files[0];
+        if (!f) return resolve(null);
+        const rd = new FileReader();
+        rd.onload = () => resolve({ text: String(rd.result), name: f.name });
+        rd.readAsText(f);
+      };
+      inp.click();
+    }),
     createEncoder: () => ({ write: () => wait(4), finish: () => Promise.resolve("preview.mov"), abort() {} }),
     newRenderPath: (name) => "Renders/SUN Text - " + name + ".mov",
-    saveTextSpec() {}, loadTextSpec: () => null,
+    saveTextSpec: (file, spec) => { specs[file] = spec; }, loadTextSpec: (file) => specs[file] || null,
     placeClip: () => ok({ track: "V3" }),
     selectedMedia: () => ok({ path: null }),
     replaceMedia: () => ok(),

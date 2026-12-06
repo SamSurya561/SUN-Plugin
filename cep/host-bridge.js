@@ -314,6 +314,174 @@
         });
     }
 
+    /**
+     * How many of the bundled font files are installed for this user (or for
+     * everyone), so the panel only offers the install while fonts are missing.
+     */
+    function fontsStatus() {
+        var out = { installed: 0, total: 0 };
+        try {
+            var manifest = JSON.parse(fs.readFileSync(path.join(extPath, "fonts", "fonts.json"), "utf8"));
+            var local = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+            var dirs = [path.join(local, "Microsoft", "Windows", "Fonts"), path.join(process.env.WINDIR || "C:\Windows", "Fonts")];
+            var have = {};
+            dirs.forEach(function (d) { try { fs.readdirSync(d).forEach(function (f) { have[f.toLowerCase()] = true; }); } catch (e) {} });
+            manifest.families.forEach(function (fam) {
+                fam.files.forEach(function (f) { out.total++; if (have[path.basename(f.file).toLowerCase()]) out.installed++; });
+            });
+        } catch (e) { /* no manifest: report nothing installed */ }
+        return out;
+    }
+
+    /* ───────────────────────────── live text ───────────────────────────── */
+
+    /*
+     * Live text is a native Premiere text graphic: editable afterwards in the
+     * Properties panel like a title made with the Type tool. Premiere's
+     * scripting cannot restyle such text, so SUN writes a small Premiere
+     * template (.mogrt) per title, based on the "Basic Title" template that
+     * ships with every copy of Premiere, with the text, font, size, colour,
+     * outline and shadow already set, and Premiere inserts that.
+     */
+    var zlib = require("zlib");
+    var CRC_TABLE = (function () {
+        var t = [], c, n, k;
+        for (n = 0; n < 256; n++) { c = n; for (k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+        return t;
+    })();
+    function crc32(buf) {
+        var c = 0xffffffff;
+        for (var i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 255] ^ (c >>> 8);
+        return (c ^ 0xffffffff) >>> 0;
+    }
+    /** Read every file of a zip into { name: Buffer }. */
+    function unzip(buf) {
+        var eocd = -1, out = {};
+        for (var i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+        if (eocd < 0) throw new Error("not a zip file");
+        var count = buf.readUInt16LE(eocd + 10), off = buf.readUInt32LE(eocd + 16);
+        for (var n = 0; n < count; n++) {
+            var method = buf.readUInt16LE(off + 10), csize = buf.readUInt32LE(off + 20);
+            var nlen = buf.readUInt16LE(off + 28), xlen = buf.readUInt16LE(off + 30), clen = buf.readUInt16LE(off + 32), lho = buf.readUInt32LE(off + 42);
+            var name = buf.toString("utf8", off + 46, off + 46 + nlen);
+            var start = lho + 30 + buf.readUInt16LE(lho + 26) + buf.readUInt16LE(lho + 28);
+            var data = buf.slice(start, start + csize);
+            out[name] = method === 8 ? zlib.inflateRawSync(data) : data;
+            off += 46 + nlen + xlen + clen;
+        }
+        return out;
+    }
+    /** Write [{ name, data }] as a zip. */
+    function zip(entries) {
+        var parts = [], central = [], off = 0;
+        entries.forEach(function (e) {
+            var name = Buffer.from(e.name, "utf8"), raw = Buffer.isBuffer(e.data) ? e.data : Buffer.from(e.data, "utf8");
+            var comp = zlib.deflateRawSync(raw), crc = crc32(raw);
+            var h = Buffer.alloc(30);
+            h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6); h.writeUInt16LE(8, 8);
+            h.writeUInt32LE(crc, 14); h.writeUInt32LE(comp.length, 18); h.writeUInt32LE(raw.length, 22); h.writeUInt16LE(name.length, 26);
+            var c = Buffer.alloc(46);
+            c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt16LE(8, 10);
+            c.writeUInt32LE(crc, 16); c.writeUInt32LE(comp.length, 20); c.writeUInt32LE(raw.length, 24); c.writeUInt16LE(name.length, 28); c.writeUInt32LE(off, 42);
+            parts.push(h, name, comp);
+            central.push(c, name);
+            off += 30 + name.length + comp.length;
+        });
+        var cd = Buffer.concat(central), end = Buffer.alloc(22);
+        end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
+        end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+        return Buffer.concat(parts.concat([cd, end]));
+    }
+
+    function basicTitleFile() {
+        var tries = [];
+        try { tries.push(path.join(path.dirname(path.dirname(process.execPath)), "Essential Graphics", "Basic Title.mogrt")); } catch (e) {}
+        var pf = process.env.ProgramFiles || "C:\\Program Files";
+        try {
+            fs.readdirSync(path.join(pf, "Adobe")).filter(function (d) { return /Premiere Pro/i.test(d); }).sort().reverse()
+                .forEach(function (d) { tries.push(path.join(pf, "Adobe", d, "Essential Graphics", "Basic Title.mogrt")); });
+        } catch (e) {}
+        tries.push(path.join(process.env.APPDATA || "", "Adobe", "Common", "Motion Graphics Templates", "Basic Title.mogrt"));
+        for (var i = 0; i < tries.length; i++) if (tries[i] && fs.existsSync(tries[i])) return tries[i];
+        return null;
+    }
+
+    var liveTpl = null;
+    /** Parse Premiere's Basic Title once: its definition, its project XML and the text layer's style. */
+    function liveTemplate() {
+        if (liveTpl) return liveTpl;
+        var file = basicTitleFile();
+        if (!file) throw new Error("Premiere's Basic Title template was not found, so live text cannot be made.");
+        var files = unzip(fs.readFileSync(file));
+        var inner = unzip(files["project.prgraphic"]);
+        var pname = Object.keys(inner)[0];
+        var xml = zlib.gunzipSync(inner[pname]).toString("utf8");
+        var m = /(<Name>Source Text<\/Name>[\s\S]*?<StartKeyframeValue Encoding="base64" BinaryHash=")([^"]*)(">)([^<]+)(<)/.exec(xml);
+        if (!m) throw new Error("Premiere's Basic Title template has an unexpected layout.");
+        var raw = Buffer.from(m[4].trim(), "base64");
+        var style = JSON.parse(raw.slice(8).toString("utf16le").replace(/\u0000+$/, ""));
+        liveTpl = { defn: JSON.parse(files["definition.json"].toString("utf8")), thumb: files["thumb.png"], pname: pname, xml: xml, match: m, style: style };
+        return liveTpl;
+    }
+
+    function uuid() {
+        var b = require("crypto").randomBytes(16), h = b.toString("hex");
+        return h.slice(0, 8) + "-" + h.slice(8, 12) + "-4" + h.slice(13, 16) + "-a" + h.slice(17, 20) + "-" + h.slice(20, 32);
+    }
+    var rgbInt = function (c) { return ((c[0] & 255) << 16) | ((c[1] & 255) << 8) | (c[2] & 255); };
+    var pv = function (v) { return { mParamValues: [[0, v]] }; };
+
+    /** Write one live-text template for params p (from the panel's liveParams) and return its path. */
+    function buildLiveMogrt(p, dir, n) {
+        var T = liveTemplate();
+        var j = JSON.parse(JSON.stringify(T.style)), tp = j.mTextParam, ss = tp.mStyleSheet;
+        ss.mText = String(p.text || " ");
+        ss.mFontName = pv(p.font || "Arial-BoldMT");
+        ss.mFontSize = pv(Number(p.size) || 100);
+        ss.mFillColor = pv(rgbInt(p.fill || [255, 255, 255]));
+        ss.mFillVisible = pv(true);
+        ss.mTracking = pv(Number(p.tracking) || 0);
+        ss.mFauxBold = pv(false); ss.mFauxItalic = pv(false);
+        if (p.stroke) { ss.mStrokeVisible = pv(true); ss.mStrokeColor = pv(rgbInt(p.stroke.color)); ss.mStrokeWidth = pv(Number(p.stroke.width) || 4); ss.mFillOverStroke = pv(true); }
+        else ss.mStrokeVisible = pv(false);
+        tp.mAlignment = p.align === undefined ? 2 : p.align;
+        if (p.shadow) {
+            tp.mShadowVisible = true; tp.mShadowColor = rgbInt(p.shadow.color); tp.mShadowOpacity = p.shadow.opacity;
+            tp.mShadowBlur = p.shadow.blur; tp.mShadowOffset = p.shadow.distance; tp.mShadowAngle = p.shadow.angle; tp.mShadowSize = 0;
+        } else tp.mShadowVisible = false;
+        var data = Buffer.from(JSON.stringify(j), "utf16le"), head = Buffer.alloc(8);
+        head.writeUInt32LE(data.length, 0);
+        var m = T.match;
+        var xml = T.xml.slice(0, m.index) + m[1] + uuid() + m[3] + Buffer.concat([head, data]).toString("base64") + "\n\t\t" + m[5] + T.xml.slice(m.index + m[0].length);
+        var label = ss.mText.replace(/[\r\n]+/g, " ").slice(0, 60).replace(/[<>&]/g, "");
+        xml = xml.replace(/<InstanceName>[^<]*<\/InstanceName>/, "<InstanceName>" + label + "</InstanceName>");
+        var innerZip = zip([{ name: T.pname, data: zlib.gzipSync(Buffer.from(xml, "utf8")) }]);
+        var defn = JSON.parse(JSON.stringify(T.defn));
+        (defn.clientControls || []).forEach(function (c) {
+            if (c.type === 6 && c.value && c.value.strDB) c.value.strDB.forEach(function (e) { e.str = ss.mText; });
+        });
+        defn.capsuleID = uuid();
+        defn.capsuleName = "SUN " + (label || "Text");
+        if (defn.capsuleNameLocalized && defn.capsuleNameLocalized.strDB) defn.capsuleNameLocalized.strDB.forEach(function (e) { e.str = defn.capsuleName; });
+        var file = path.join(dir, "SUN Live " + Date.now().toString(36) + "-" + n + ".mogrt");
+        var parts = [{ name: "definition.json", data: JSON.stringify(defn) }, { name: "project.prgraphic", data: innerZip }];
+        if (T.thumb) parts.push({ name: "thumb.png", data: T.thumb });
+        fs.writeFileSync(file, zip(parts));
+        return file;
+    }
+
+    /** Make the templates and place them; params is one title or a list of captions. */
+    function placeLiveText(params, o) {
+        try {
+            var list = Array.isArray(params) ? params : [params];
+            var dir = mkdir(path.join(DIR.renders, "Live"));
+            // templates are copied into the project on insert, so old ones can go
+            try { fs.readdirSync(dir).forEach(function (f) { var fp = path.join(dir, f); if (Date.now() - fs.statSync(fp).mtimeMs > 86400000) fs.unlinkSync(fp); }); } catch (e) {}
+            var items = list.map(function (p, i) { var c = Object.assign({}, p); c.file = buildLiveMogrt(p, dir, i); return c; });
+            return jsx("sunPlaceLive", JSON.stringify(items), JSON.stringify(o || {}));
+        } catch (e) { return Promise.resolve({ ok: false, error: e.message || String(e) }); }
+    }
+
     /* ───────────────────────────── auto captions ────────────────────────── */
 
     // whisper.cpp (MIT) runs speech recognition locally; nothing is uploaded.
@@ -781,6 +949,7 @@
         /* text */
         fonts: fonts,
         installFonts: installFonts,
+        fontsStatus: fontsStatus,
         captionsStatus: captionsStatus,
         deleteModel: deleteModel,
         setCloudKey: setCloudKey,
@@ -810,7 +979,19 @@
         loadTextSpec: function (file) { try { return JSON.parse(fs.readFileSync(file + ".sun.json", "utf8")); } catch (e) { return null; } },
         placeClip: function (file, o) { return jsx("sunPlace", file, JSON.stringify(Object.assign({ kind: "video", bin: "Text" }, o || {}))); },
         selectedMedia: function () { return jsx("sunSelectedMedia"); },
-        replaceMedia: function (oldPath, newPath) { return jsx("sunReplaceMedia", oldPath, newPath); },
+        replaceMedia: function (oldPath, newPath, dur) { return jsx("sunReplaceMedia", oldPath, newPath, Number(dur) || 0); },
+        /** Native Premiere text graphics (editable in the Properties panel); one item or a list of captions. */
+        placeLiveText: placeLiveText,
+        /** Read a subtitle file the user picks (.srt / .vtt). */
+        pickSubtitles: function () {
+            var f = pick(false, false, "Choose a subtitle file", ["srt", "vtt", "txt"]);
+            if (!f) return Promise.resolve(null);
+            try {
+                var buf = fs.readFileSync(f[0]);
+                var text = buf[0] === 0xff && buf[1] === 0xfe ? buf.toString("utf16le") : buf.toString("utf8");
+                return Promise.resolve({ text: text, name: path.basename(f[0]) });
+            } catch (e) { return Promise.resolve({ error: e.message }); }
+        },
         textPresets: function () { return state.textPresets; },
         saveTextPreset: function (name, spec) {
             state.textPresets = state.textPresets.filter(function (p) { return p.name !== name; });

@@ -9,7 +9,8 @@
     {
      "file": "greatvibes/GreatVibes-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "GreatVibes-Regular"
     }
    ]
   },
@@ -21,7 +22,8 @@
     {
      "file": "allura/Allura-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Allura-Regular"
     }
    ]
   },
@@ -33,7 +35,8 @@
     {
      "file": "alexbrush/AlexBrush-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "AlexBrush-Regular"
     }
    ]
   },
@@ -45,7 +48,8 @@
     {
      "file": "parisienne/Parisienne-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Parisienne-Regular"
     }
    ]
   },
@@ -57,7 +61,8 @@
     {
      "file": "pinyonscript/PinyonScript-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "PinyonScript-Regular"
     }
    ]
   },
@@ -69,7 +74,8 @@
     {
      "file": "sacramento/Sacramento-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Sacramento-Regular"
     }
    ]
   },
@@ -81,7 +87,13 @@
     {
      "file": "dancingscript/DancingScript[wght].ttf",
      "weight": "400 700",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "400": "DancingScript-Regular",
+      "500": "DancingScript-Medium",
+      "600": "DancingScript-SemiBold",
+      "700": "DancingScript-Bold"
+     }
     }
    ]
   },
@@ -93,7 +105,8 @@
     {
      "file": "pacifico/Pacifico-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Pacifico-Regular"
     }
    ]
   },
@@ -105,7 +118,8 @@
     {
      "file": "satisfy/Satisfy-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Satisfy-Regular"
     }
    ]
   },
@@ -117,7 +131,8 @@
     {
      "file": "yellowtail/Yellowtail-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Yellowtail-Regular"
     }
    ]
   },
@@ -129,7 +144,8 @@
     {
      "file": "mrssaintdelafield/MrsSaintDelafield-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "MrsSaintDelafield-Regular"
     }
    ]
   },
@@ -141,7 +157,8 @@
     {
      "file": "monsieurladoulaise/MonsieurLaDoulaise-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "MonsieurLaDoulaise-Regular"
     }
    ]
   },
@@ -153,7 +170,8 @@
     {
      "file": "italianno/Italianno-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Italianno-Regular"
     }
    ]
   },
@@ -165,7 +183,8 @@
     {
      "file": "kaushanscript/KaushanScript-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "KaushanScript-Regular"
     }
    ]
   },
@@ -177,7 +196,11 @@
     {
      "file": "caveat/Caveat[wght].ttf",
      "weight": "400 700",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "400": "CaveatRoman-Regular",
+      "700": "CaveatRoman-Bold"
+     }
     }
    ]
   },
@@ -189,7 +212,8 @@
     {
      "file": "birthstone/Birthstone-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Birthstone-Regular"
     }
    ]
   },
@@ -201,7 +225,8 @@
     {
      "file": "ephesis/Ephesis-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Ephesis-Regular"
     }
    ]
   },
@@ -213,7 +238,8 @@
     {
      "file": "imperialscript/ImperialScript-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "ImperialScript-Regular"
     }
    ]
   },
@@ -225,12 +251,14 @@
     {
      "file": "corinthia/Corinthia-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Corinthia-Regular"
     },
     {
      "file": "corinthia/Corinthia-Bold.ttf",
      "weight": "700",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Corinthia-Bold"
     }
    ]
   },
@@ -242,7 +270,8 @@
     {
      "file": "waterbrush/WaterBrush-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "WaterBrush-Regular"
     }
    ]
   },
@@ -254,7 +283,8 @@
     {
      "file": "herrvonmuellerhoff/HerrVonMuellerhoff-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "HerrVonMuellerhoff-Regular"
     }
    ]
   },
@@ -266,7 +296,8 @@
     {
      "file": "allison/Allison-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Allison-Regular"
     }
    ]
   },
@@ -278,7 +309,8 @@
     {
      "file": "cookie/Cookie-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Cookie-Regular"
     }
    ]
   },
@@ -290,7 +322,8 @@
     {
      "file": "rougescript/RougeScript-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "RougeScript-Regular"
     }
    ]
   },
@@ -302,12 +335,14 @@
     {
      "file": "tangerine/Tangerine-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Tangerine-Regular"
     },
     {
      "file": "tangerine/Tangerine-Bold.ttf",
      "weight": "700",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Tangerine-Bold"
     }
    ]
   },
@@ -319,7 +354,8 @@
     {
      "file": "bonheurroyale/BonheurRoyale-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "BonheurRoyale-Regular"
     }
    ]
   },
@@ -331,7 +367,8 @@
     {
      "file": "luxuriousscript/LuxuriousScript-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "LuxuriousScript-Regular"
     }
    ]
   },
@@ -343,7 +380,8 @@
     {
      "file": "lavishlyyours/LavishlyYours-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "LavishlyYours-Regular"
     }
    ]
   },
@@ -355,7 +393,8 @@
     {
      "file": "meddon/Meddon.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Meddon"
     }
    ]
   },
@@ -367,7 +406,8 @@
     {
      "file": "qwigley/Qwigley-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Qwigley-Regular"
     }
    ]
   },
@@ -379,12 +419,28 @@
     {
      "file": "playfairdisplay/PlayfairDisplay[wght].ttf",
      "weight": "400 900",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "400": "PlayfairDisplayRoman-Regular",
+      "500": "PlayfairDisplayRoman-Medium",
+      "600": "PlayfairDisplayRoman-SemiBold",
+      "700": "PlayfairDisplayRoman-Bold",
+      "800": "PlayfairDisplayRoman-ExtraBold",
+      "900": "PlayfairDisplayRoman-Black"
+     }
     },
     {
      "file": "playfairdisplay/PlayfairDisplay-Italic[wght].ttf",
      "weight": "400 900",
-     "style": "italic"
+     "style": "italic",
+     "ps": {
+      "400i": "PlayfairDisplayItalic-Regular",
+      "500i": "PlayfairDisplayItalic-Medium",
+      "600i": "PlayfairDisplayItalic-SemiBold",
+      "700i": "PlayfairDisplayItalic-Bold",
+      "800i": "PlayfairDisplayItalic-ExtraBold",
+      "900i": "PlayfairDisplayItalic-Black"
+     }
     }
    ]
   },
@@ -396,12 +452,26 @@
     {
      "file": "cormorantgaramond/CormorantGaramond[wght].ttf",
      "weight": "300 700",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "300": "CormorantGaramond-Light",
+      "400": "CormorantGaramond-Regular",
+      "500": "CormorantGaramond-Medium",
+      "600": "CormorantGaramond-SemiBold",
+      "700": "CormorantGaramond-Bold"
+     }
     },
     {
      "file": "cormorantgaramond/CormorantGaramond-Italic[wght].ttf",
      "weight": "300 700",
-     "style": "italic"
+     "style": "italic",
+     "ps": {
+      "300i": "CormorantGaramond-LightItalic",
+      "400i": "CormorantGaramond-Italic",
+      "500i": "CormorantGaramond-MediumItalic",
+      "600i": "CormorantGaramond-SemiBoldItalic",
+      "700i": "CormorantGaramond-BoldItalic"
+     }
     }
    ]
   },
@@ -413,12 +483,14 @@
     {
      "file": "dmserifdisplay/DMSerifDisplay-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "DMSerifDisplay-Regular"
     },
     {
      "file": "dmserifdisplay/DMSerifDisplay-Italic.ttf",
      "weight": "400",
-     "style": "italic"
+     "style": "italic",
+     "ps": "DMSerifDisplay-Italic"
     }
    ]
   },
@@ -430,12 +502,28 @@
     {
      "file": "bodonimoda/BodoniModa[opsz,wght].ttf",
      "weight": "400 900",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "400": "BodoniModa-Regular",
+      "500": "BodoniModa-Medium",
+      "600": "BodoniModa-SemiBold",
+      "700": "BodoniModa-Bold",
+      "800": "BodoniModa-ExtraBold",
+      "900": "BodoniModa-Black"
+     }
     },
     {
      "file": "bodonimoda/BodoniModa-Italic[opsz,wght].ttf",
      "weight": "400 900",
-     "style": "italic"
+     "style": "italic",
+     "ps": {
+      "400i": "BodoniModaItalic-Italic",
+      "500i": "BodoniModaItalic-MediumItalic",
+      "600i": "BodoniModaItalic-SemiBoldItalic",
+      "700i": "BodoniModaItalic-BoldItalic",
+      "800i": "BodoniModaItalic-ExtraBoldItalic",
+      "900i": "BodoniModaItalic-BlackItalic"
+     }
     }
    ]
   },
@@ -447,7 +535,12 @@
     {
      "file": "cinzel/Cinzel[wght].ttf",
      "weight": "400 900",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "400": "CinzelRoman-Regular",
+      "700": "CinzelRoman-Bold",
+      "900": "CinzelRoman-Black"
+     }
     }
    ]
   },
@@ -459,7 +552,8 @@
     {
      "file": "prata/Prata-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Prata-Regular"
     }
    ]
   },
@@ -471,7 +565,8 @@
     {
      "file": "librecaslondisplay/LibreCaslonDisplay-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "LibreCaslonDisplay-Regular"
     }
    ]
   },
@@ -483,7 +578,8 @@
     {
      "file": "italiana/Italiana-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Italiana-Regular"
     }
    ]
   },
@@ -495,7 +591,8 @@
     {
      "file": "marcellus/Marcellus-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Marcellus-Regular"
     }
    ]
   },
@@ -507,7 +604,8 @@
     {
      "file": "gildadisplay/GildaDisplay-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "GildaDisplay-Regular"
     }
    ]
   },
@@ -519,12 +617,28 @@
     {
      "file": "fraunces/Fraunces[SOFT,WONK,opsz,wght].ttf",
      "weight": "100 900",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "100": "Fraunces-Thin",
+      "300": "Fraunces-Light",
+      "400": "Fraunces-Regular",
+      "600": "Fraunces-SemiBold",
+      "700": "Fraunces-Bold",
+      "900": "Fraunces-Black"
+     }
     },
     {
      "file": "fraunces/Fraunces-Italic[SOFT,WONK,opsz,wght].ttf",
      "weight": "100 900",
-     "style": "italic"
+     "style": "italic",
+     "ps": {
+      "100i": "Fraunces-ThinItalic",
+      "300i": "Fraunces-LightItalic",
+      "400i": "Fraunces-Italic",
+      "600i": "Fraunces-SemiBoldItalic",
+      "700i": "Fraunces-BoldItalic",
+      "900i": "Fraunces-BlackItalic"
+     }
     }
    ]
   },
@@ -536,12 +650,14 @@
     {
      "file": "instrumentserif/InstrumentSerif-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "InstrumentSerif-Regular"
     },
     {
      "file": "instrumentserif/InstrumentSerif-Italic.ttf",
      "weight": "400",
-     "style": "italic"
+     "style": "italic",
+     "ps": "InstrumentSerif-Italic"
     }
    ]
   },
@@ -553,7 +669,8 @@
     {
      "file": "youngserif/YoungSerif-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "YoungSerif-Regular"
     }
    ]
   },
@@ -565,7 +682,8 @@
     {
      "file": "abrilfatface/AbrilFatface-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "AbrilFatface-Regular"
     }
    ]
   },
@@ -577,12 +695,34 @@
     {
      "file": "inter/Inter[opsz,wght].ttf",
      "weight": "100 900",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "100": "Inter-Thin",
+      "200": "Inter-ExtraLight",
+      "300": "Inter-Light",
+      "400": "Inter-Regular",
+      "500": "Inter-Medium",
+      "600": "Inter-SemiBold",
+      "700": "Inter-Bold",
+      "800": "Inter-ExtraBold",
+      "900": "Inter-Black"
+     }
     },
     {
      "file": "inter/Inter-Italic[opsz,wght].ttf",
      "weight": "100 900",
-     "style": "italic"
+     "style": "italic",
+     "ps": {
+      "100i": "InterItalic-ThinItalic",
+      "200i": "InterItalic-ExtraLightItalic",
+      "300i": "InterItalic-LightItalic",
+      "400i": "InterItalic-Italic",
+      "500i": "InterItalic-MediumItalic",
+      "600i": "InterItalic-SemiBoldItalic",
+      "700i": "InterItalic-BoldItalic",
+      "800i": "InterItalic-ExtraBoldItalic",
+      "900i": "InterItalic-BlackItalic"
+     }
     }
    ]
   },
@@ -594,7 +734,16 @@
     {
      "file": "manrope/Manrope[wght].ttf",
      "weight": "200 800",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "200": "Manrope-ExtraLight",
+      "300": "Manrope-Light",
+      "400": "Manrope-Regular",
+      "500": "Manrope-Medium",
+      "600": "Manrope-SemiBold",
+      "700": "Manrope-Bold",
+      "800": "Manrope-ExtraBold"
+     }
     }
    ]
   },
@@ -606,7 +755,14 @@
     {
      "file": "syne/Syne[wght].ttf",
      "weight": "400 800",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "400": "Syne-Regular",
+      "500": "Syne-Medium",
+      "600": "Syne-SemiBold",
+      "700": "Syne-Bold",
+      "800": "Syne-ExtraBold"
+     }
     }
    ]
   },
@@ -618,7 +774,18 @@
     {
      "file": "outfit/Outfit[wght].ttf",
      "weight": "100 900",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "100": "Outfit-Thin",
+      "200": "Outfit-ExtraLight",
+      "300": "Outfit-Light",
+      "400": "Outfit-Regular",
+      "500": "Outfit-Medium",
+      "600": "Outfit-SemiBold",
+      "700": "Outfit-Bold",
+      "800": "Outfit-ExtraBold",
+      "900": "Outfit-Black"
+     }
     }
    ]
   },
@@ -630,12 +797,30 @@
     {
      "file": "plusjakartasans/PlusJakartaSans[wght].ttf",
      "weight": "200 800",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "200": "PlusJakartaSans-ExtraLight",
+      "300": "PlusJakartaSans-Light",
+      "400": "PlusJakartaSans-Regular",
+      "500": "PlusJakartaSans-Medium",
+      "600": "PlusJakartaSans-SemiBold",
+      "700": "PlusJakartaSans-Bold",
+      "800": "PlusJakartaSans-ExtraBold"
+     }
     },
     {
      "file": "plusjakartasans/PlusJakartaSans-Italic[wght].ttf",
      "weight": "200 800",
-     "style": "italic"
+     "style": "italic",
+     "ps": {
+      "200i": "PlusJakartaSansItalic-ExtraLightItalic",
+      "300i": "PlusJakartaSansItalic-LightItalic",
+      "400i": "PlusJakartaSansItalic-Italic",
+      "500i": "PlusJakartaSansItalic-MediumItalic",
+      "600i": "PlusJakartaSansItalic-SemiBoldItalic",
+      "700i": "PlusJakartaSansItalic-BoldItalic",
+      "800i": "PlusJakartaSansItalic-ExtraBoldItalic"
+     }
     }
    ]
   },
@@ -647,7 +832,13 @@
     {
      "file": "spacegrotesk/SpaceGrotesk[wght].ttf",
      "weight": "300 700",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "300": "SpaceGrotesk-Light",
+      "400": "SpaceGrotesk-Regular",
+      "500": "SpaceGrotesk-Medium",
+      "700": "SpaceGrotesk-Bold"
+     }
     }
    ]
   },
@@ -659,7 +850,16 @@
     {
      "file": "sora/Sora[wght].ttf",
      "weight": "100 800",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "100": "Sora-Thin",
+      "200": "Sora-ExtraLight",
+      "300": "Sora-Light",
+      "400": "Sora-Regular",
+      "600": "Sora-SemiBold",
+      "700": "Sora-Bold",
+      "800": "Sora-ExtraBold"
+     }
     }
    ]
   },
@@ -671,12 +871,34 @@
     {
      "file": "montserrat/Montserrat[wght].ttf",
      "weight": "100 900",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "100": "Montserrat-Thin",
+      "200": "Montserrat-ExtraLight",
+      "300": "Montserrat-Light",
+      "400": "Montserrat-Regular",
+      "500": "Montserrat-Medium",
+      "600": "Montserrat-SemiBold",
+      "700": "Montserrat-Bold",
+      "800": "Montserrat-ExtraBold",
+      "900": "Montserrat-Black"
+     }
     },
     {
      "file": "montserrat/Montserrat-Italic[wght].ttf",
      "weight": "100 900",
-     "style": "italic"
+     "style": "italic",
+     "ps": {
+      "100i": "Montserrat-ThinItalic",
+      "200i": "Montserrat-ExtraLightItalic",
+      "300i": "Montserrat-LightItalic",
+      "400i": "Montserrat-Italic",
+      "500i": "Montserrat-MediumItalic",
+      "600i": "Montserrat-SemiBoldItalic",
+      "700i": "Montserrat-BoldItalic",
+      "800i": "Montserrat-ExtraBoldItalic",
+      "900i": "Montserrat-BlackItalic"
+     }
     }
    ]
   },
@@ -688,47 +910,56 @@
     {
      "file": "poppins/Poppins-Light.ttf",
      "weight": "300",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Poppins-Light"
     },
     {
      "file": "poppins/Poppins-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Poppins-Regular"
     },
     {
      "file": "poppins/Poppins-Medium.ttf",
      "weight": "500",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Poppins-Medium"
     },
     {
      "file": "poppins/Poppins-SemiBold.ttf",
      "weight": "600",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Poppins-SemiBold"
     },
     {
      "file": "poppins/Poppins-Bold.ttf",
      "weight": "700",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Poppins-Bold"
     },
     {
      "file": "poppins/Poppins-ExtraBold.ttf",
      "weight": "800",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Poppins-ExtraBold"
     },
     {
      "file": "poppins/Poppins-Black.ttf",
      "weight": "900",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Poppins-Black"
     },
     {
      "file": "poppins/Poppins-BoldItalic.ttf",
      "weight": "700",
-     "style": "italic"
+     "style": "italic",
+     "ps": "Poppins-BoldItalic"
     },
     {
      "file": "poppins/Poppins-BlackItalic.ttf",
      "weight": "900",
-     "style": "italic"
+     "style": "italic",
+     "ps": "Poppins-BlackItalic"
     }
    ]
   },
@@ -740,12 +971,34 @@
     {
      "file": "raleway/Raleway[wght].ttf",
      "weight": "100 900",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "100": "RalewayRoman-Thin",
+      "200": "RalewayRoman-ExtraLight",
+      "300": "RalewayRoman-Light",
+      "400": "RalewayRoman-Regular",
+      "500": "RalewayRoman-Medium",
+      "600": "RalewayRoman-SemiBold",
+      "700": "RalewayRoman-Bold",
+      "800": "RalewayRoman-ExtraBold",
+      "900": "RalewayRoman-Black"
+     }
     },
     {
      "file": "raleway/Raleway-Italic[wght].ttf",
      "weight": "100 900",
-     "style": "italic"
+     "style": "italic",
+     "ps": {
+      "100i": "RalewayItalic-Thin",
+      "200i": "RalewayItalic-ExtraLight",
+      "300i": "RalewayItalic-Light",
+      "400i": "RalewayItalic-Regular",
+      "500i": "RalewayItalic-Medium",
+      "600i": "RalewayItalic-SemiBold",
+      "700i": "RalewayItalic-Bold",
+      "800i": "RalewayItalic-ExtraBold",
+      "900i": "RalewayItalic-Black"
+     }
     }
    ]
   },
@@ -757,12 +1010,30 @@
     {
      "file": "josefinsans/JosefinSans[wght].ttf",
      "weight": "100 700",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "100": "JosefinSansRoman-Thin",
+      "200": "JosefinSansRoman-ExtraLight",
+      "300": "JosefinSansRoman-Light",
+      "400": "JosefinSansRoman-Regular",
+      "500": "JosefinSansRoman-Medium",
+      "600": "JosefinSansRoman-SemiBold",
+      "700": "JosefinSansRoman-Bold"
+     }
     },
     {
      "file": "josefinsans/JosefinSans-Italic[wght].ttf",
      "weight": "100 700",
-     "style": "italic"
+     "style": "italic",
+     "ps": {
+      "100i": "JosefinSansItalic-Thin",
+      "200i": "JosefinSansItalic-ExtraLight",
+      "300i": "JosefinSansItalic-Light",
+      "400i": "JosefinSansItalic-Regular",
+      "500i": "JosefinSansItalic-Medium",
+      "600i": "JosefinSansItalic-SemiBold",
+      "700i": "JosefinSansItalic-Bold"
+     }
     }
    ]
   },
@@ -774,12 +1045,34 @@
     {
      "file": "urbanist/Urbanist[wght].ttf",
      "weight": "100 900",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "100": "UrbanistRoman-Thin",
+      "200": "UrbanistRoman-ExtraLight",
+      "300": "UrbanistRoman-Light",
+      "400": "UrbanistRoman-Regular",
+      "500": "UrbanistRoman-Medium",
+      "600": "UrbanistRoman-SemiBold",
+      "700": "UrbanistRoman-Bold",
+      "800": "UrbanistRoman-ExtraBold",
+      "900": "UrbanistRoman-Black"
+     }
     },
     {
      "file": "urbanist/Urbanist-Italic[wght].ttf",
      "weight": "100 900",
-     "style": "italic"
+     "style": "italic",
+     "ps": {
+      "100i": "UrbanistItalic-Thin",
+      "200i": "UrbanistItalic-ExtraLight",
+      "300i": "UrbanistItalic-Light",
+      "400i": "UrbanistItalic-Regular",
+      "500i": "UrbanistItalic-Medium",
+      "600i": "UrbanistItalic-SemiBold",
+      "700i": "UrbanistItalic-Bold",
+      "800i": "UrbanistItalic-ExtraBold",
+      "900i": "UrbanistItalic-Black"
+     }
     }
    ]
   },
@@ -791,7 +1084,17 @@
     {
      "file": "unbounded/Unbounded[wght].ttf",
      "weight": "200 900",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "200": "Unbounded-ExtraLight",
+      "300": "Unbounded-Light",
+      "400": "Unbounded-Regular",
+      "500": "Unbounded-Medium",
+      "600": "Unbounded-SemiBold",
+      "700": "Unbounded-Bold",
+      "800": "Unbounded-ExtraBold",
+      "900": "Unbounded-Black"
+     }
     }
    ]
   },
@@ -803,12 +1106,34 @@
     {
      "file": "archivo/Archivo[wdth,wght].ttf",
      "weight": "100 900",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "100": "ArchivoRoman-Thin",
+      "200": "ArchivoRoman-ExtraLight",
+      "300": "ArchivoRoman-Light",
+      "400": "ArchivoRoman-Regular",
+      "500": "ArchivoRoman-Medium",
+      "600": "ArchivoRoman-SemiBold",
+      "700": "ArchivoRoman-Bold",
+      "800": "ArchivoRoman-ExtraBold",
+      "900": "ArchivoRoman-Black"
+     }
     },
     {
      "file": "archivo/Archivo-Italic[wdth,wght].ttf",
      "weight": "100 900",
-     "style": "italic"
+     "style": "italic",
+     "ps": {
+      "100i": "ArchivoItalic-Thin",
+      "200i": "ArchivoItalic-ExtraLight",
+      "300i": "ArchivoItalic-Light",
+      "400i": "ArchivoItalic-Regular",
+      "500i": "ArchivoItalic-Medium",
+      "600i": "ArchivoItalic-SemiBold",
+      "700i": "ArchivoItalic-Bold",
+      "800i": "ArchivoItalic-ExtraBold",
+      "900i": "ArchivoItalic-Black"
+     }
     }
    ]
   },
@@ -820,12 +1145,34 @@
     {
      "file": "dmsans/DMSans[opsz,wght].ttf",
      "weight": "100 1000",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "100": "DMSans-Thin",
+      "200": "DMSans-ExtraLight",
+      "300": "DMSans-Light",
+      "400": "DMSans-Regular",
+      "500": "DMSans-Medium",
+      "600": "DMSans-SemiBold",
+      "700": "DMSans-Bold",
+      "800": "DMSans-ExtraBold",
+      "900": "DMSans-Black"
+     }
     },
     {
      "file": "dmsans/DMSans-Italic[opsz,wght].ttf",
      "weight": "100 1000",
-     "style": "italic"
+     "style": "italic",
+     "ps": {
+      "100i": "DMSansItalic-ThinItalic",
+      "200i": "DMSansItalic-ExtraLightItalic",
+      "300i": "DMSansItalic-LightItalic",
+      "400i": "DMSansItalic-Italic",
+      "500i": "DMSansItalic-MediumItalic",
+      "600i": "DMSansItalic-SemiBoldItalic",
+      "700i": "DMSansItalic-BoldItalic",
+      "800i": "DMSansItalic-ExtraBoldItalic",
+      "900i": "DMSansItalic-BlackItalic"
+     }
     }
    ]
   },
@@ -837,12 +1184,30 @@
     {
      "file": "figtree/Figtree[wght].ttf",
      "weight": "300 900",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "300": "Figtree-Light",
+      "400": "Figtree-Regular",
+      "500": "Figtree-Medium",
+      "600": "Figtree-SemiBold",
+      "700": "Figtree-Bold",
+      "800": "Figtree-ExtraBold",
+      "900": "Figtree-Black"
+     }
     },
     {
      "file": "figtree/Figtree-Italic[wght].ttf",
      "weight": "300 900",
-     "style": "italic"
+     "style": "italic",
+     "ps": {
+      "300i": "Figtree-LightItalic",
+      "400i": "Figtree-Italic",
+      "500i": "Figtree-MediumItalic",
+      "600i": "Figtree-SemiBoldItalic",
+      "700i": "Figtree-BoldItalic",
+      "800i": "Figtree-ExtraBoldItalic",
+      "900i": "Figtree-BlackItalic"
+     }
     }
    ]
   },
@@ -854,7 +1219,8 @@
     {
      "file": "bebasneue/BebasNeue-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "BebasNeue-Regular"
     }
    ]
   },
@@ -866,7 +1232,8 @@
     {
      "file": "anton/Anton-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Anton-Regular"
     }
    ]
   },
@@ -878,7 +1245,15 @@
     {
      "file": "oswald/Oswald[wght].ttf",
      "weight": "200 700",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "200": "Oswald-ExtraLight",
+      "300": "Oswald-Light",
+      "400": "Oswald-Regular",
+      "500": "Oswald-Medium",
+      "600": "Oswald-SemiBold",
+      "700": "Oswald-Bold"
+     }
     }
    ]
   },
@@ -890,7 +1265,8 @@
     {
      "file": "archivoblack/ArchivoBlack-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "ArchivoBlack-Regular"
     }
    ]
   },
@@ -902,7 +1278,18 @@
     {
      "file": "bigshouldersdisplay/BigShouldersDisplay[wght].ttf",
      "weight": "100 900",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "100": "BigShouldersDisplay-Thin",
+      "200": "BigShouldersDisplay-ExtraLight",
+      "300": "BigShouldersDisplay-Light",
+      "400": "BigShouldersDisplay-Regular",
+      "500": "BigShouldersDisplay-Medium",
+      "600": "BigShouldersDisplay-SemiBold",
+      "700": "BigShouldersDisplay-Bold",
+      "800": "BigShouldersDisplay-ExtraBold",
+      "900": "BigShouldersDisplay-Black"
+     }
     }
    ]
   },
@@ -914,7 +1301,10 @@
     {
      "file": "leaguegothic/LeagueGothic[wdth].ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "400": "LeagueGothicRegular-Regular"
+     }
     }
    ]
   },
@@ -926,7 +1316,8 @@
     {
      "file": "alfaslabone/AlfaSlabOne-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "AlfaSlabOne-Regular"
     }
    ]
   },
@@ -938,7 +1329,16 @@
     {
      "file": "bricolagegrotesque/BricolageGrotesque[opsz,wdth,wght].ttf",
      "weight": "200 800",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "200": "BricolageGrotesque-ExtraLight",
+      "300": "BricolageGrotesque-Light",
+      "400": "BricolageGrotesque-Regular",
+      "500": "BricolageGrotesque-Medium",
+      "600": "BricolageGrotesque-SemiBold",
+      "700": "BricolageGrotesque-Bold",
+      "800": "BricolageGrotesque-ExtraBold"
+     }
     }
    ]
   },
@@ -950,7 +1350,8 @@
     {
      "file": "righteous/Righteous-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Righteous-Regular"
     }
    ]
   },
@@ -962,7 +1363,8 @@
     {
      "file": "monoton/Monoton-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Monoton-Regular"
     }
    ]
   },
@@ -974,7 +1376,8 @@
     {
      "file": "bungee/Bungee-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Bungee-Regular"
     }
    ]
   },
@@ -986,7 +1389,8 @@
     {
      "file": "rubikmonoone/RubikMonoOne-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "RubikMonoOne-Regular"
     }
    ]
   },
@@ -998,7 +1402,14 @@
     {
      "file": "teko/Teko[wght].ttf",
      "weight": "300 700",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "300": "Teko-Light",
+      "400": "Teko-Regular",
+      "500": "Teko-Medium",
+      "600": "Teko-SemiBold",
+      "700": "Teko-Bold"
+     }
     }
    ]
   },
@@ -1010,27 +1421,32 @@
     {
      "file": "barlowcondensed/BarlowCondensed-Medium.ttf",
      "weight": "500",
-     "style": "normal"
+     "style": "normal",
+     "ps": "BarlowCondensed-Medium"
     },
     {
      "file": "barlowcondensed/BarlowCondensed-SemiBold.ttf",
      "weight": "600",
-     "style": "normal"
+     "style": "normal",
+     "ps": "BarlowCondensed-SemiBold"
     },
     {
      "file": "barlowcondensed/BarlowCondensed-Bold.ttf",
      "weight": "700",
-     "style": "normal"
+     "style": "normal",
+     "ps": "BarlowCondensed-Bold"
     },
     {
      "file": "barlowcondensed/BarlowCondensed-ExtraBold.ttf",
      "weight": "800",
-     "style": "normal"
+     "style": "normal",
+     "ps": "BarlowCondensed-ExtraBold"
     },
     {
      "file": "barlowcondensed/BarlowCondensed-Black.ttf",
      "weight": "900",
-     "style": "normal"
+     "style": "normal",
+     "ps": "BarlowCondensed-Black"
     }
    ]
   },
@@ -1042,7 +1458,8 @@
     {
      "file": "sixcaps/SixCaps.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "SixCaps"
     }
    ]
   },
@@ -1054,7 +1471,8 @@
     {
      "file": "michroma/Michroma-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Michroma-Regular"
     }
    ]
   },
@@ -1066,7 +1484,15 @@
     {
      "file": "orbitron/Orbitron[wght].ttf",
      "weight": "400 900",
-     "style": "normal"
+     "style": "normal",
+     "ps": {
+      "400": "Orbitron-Regular",
+      "500": "Orbitron-Medium",
+      "600": "Orbitron-SemiBold",
+      "700": "Orbitron-Bold",
+      "800": "Orbitron-ExtraBold",
+      "900": "Orbitron-Black"
+     }
     }
    ]
   },
@@ -1078,7 +1504,8 @@
     {
      "file": "audiowide/Audiowide-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "Audiowide-Regular"
     }
    ]
   },
@@ -1090,7 +1517,8 @@
     {
      "file": "russoone/RussoOne-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "RussoOne-Regular"
     }
    ]
   },
@@ -1102,22 +1530,26 @@
     {
      "file": "lobstertwo/LobsterTwo-Regular.ttf",
      "weight": "400",
-     "style": "normal"
+     "style": "normal",
+     "ps": "LobsterTwo"
     },
     {
      "file": "lobstertwo/LobsterTwo-Bold.ttf",
      "weight": "700",
-     "style": "normal"
+     "style": "normal",
+     "ps": "LobsterTwo-Bold"
     },
     {
      "file": "lobstertwo/LobsterTwo-Italic.ttf",
      "weight": "400",
-     "style": "italic"
+     "style": "italic",
+     "ps": "LobsterTwo-Italic"
     },
     {
      "file": "lobstertwo/LobsterTwo-BoldItalic.ttf",
      "weight": "700",
-     "style": "italic"
+     "style": "italic",
+     "ps": "LobsterTwo-BoldItalic"
     }
    ]
   }

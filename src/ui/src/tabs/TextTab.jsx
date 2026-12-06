@@ -1,15 +1,15 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Play, Pause, Square, Plus, RefreshCw, Save, X, AlignLeft, AlignCenter, AlignRight, Download, HardDriveDownload, Sparkles, Grid3x3, Palette, Pencil, Trash2, ImagePlus, Wand2 } from "lucide-react";
+import { Check, Play, Pause, Square, Plus, RefreshCw, Save, X, Download, HardDriveDownload, Sparkles, Grid3x3, Palette, Pencil, Trash2, ImagePlus, Wand2 } from "lucide-react";
 import { host } from "../host";
-import { ANIMS, DEFAULT_TEXT, LOOPS, SPLITS, layoutText, minDuration, normalizeSpec, renderText, specImagesReady } from "../engine/text";
+import { DEFAULT_TEXT, layoutText, minDuration, normalizeSpec, renderText, specImagesReady } from "../engine/text";
 import { NEW_BRAND, applyBrand } from "../engine/brand";
-import { COMMON_FONTS, TEXT_CATEGORIES, TEXT_PRESETS } from "../engine/textPresets";
-import { BUNDLED_FONTS, FONT_CATEGORIES, loadBundledFonts, weightsFor } from "../engine/fonts";
-import { EaseControl } from "../components/Ease";
-import { Btn, Card, Color, FontPicker, Pick, Seg, Select, Slider, Toggle, cx, set, useAnimation, useRun, useToast } from "../ui";
+import { liveParams } from "../engine/live";
+import { TEXT_CATEGORIES, TEXT_PRESETS } from "../engine/textPresets";
+import { BUNDLED_FONTS, loadBundledFonts } from "../engine/fonts";
+import StyleControls, { useFontGroups } from "../components/StyleControls";
+import { Btn, Card, Color, FontPicker, Seg, Select, Toggle, cx, set, useAnimation, useRun, useToast } from "../ui";
 
 const BGS = ["scene", "checker", "black", "white", "green"];
-const WEIGHT_NAMES = { 100: "Thin", 200: "Extra Light", 300: "Light", 400: "Regular", 500: "Medium", 600: "Semibold", 700: "Bold", 800: "Extra Bold", 900: "Black" };
 const thumbCache = new Map();
 
 /** Static thumbnail of a preset, taken once its in-animation has finished. */
@@ -103,32 +103,6 @@ export function useBox(ref) {
   return box;
 }
 
-function AnimSide({ label, value, onChange, isOut }) {
-  const up = (k, v) => onChange({ ...value, [k]: v });
-  return (
-    <Card title={label}>
-      <Pick value={value.type} onChange={(v) => up("type", v)} options={Object.entries(ANIMS).map(([k, a]) => [k, a.label])} />
-      {value.type !== "none" && (
-        <>
-          <div className="row"><span className="lbl">Animate by</span><div className="grow"><Seg value={value.split} onChange={(v) => up("split", v)} options={Object.entries(SPLITS)} /></div></div>
-          <Slider label="Duration" min={0.05} max={3} step={0.05} value={value.dur} onChange={(v) => up("dur", v)} unit="seconds" />
-          {value.split !== "none" && <Slider label="Stagger" min={0} max={0.6} step={0.01} value={value.stagger} onChange={(v) => up("stagger", v)} unit="seconds" />}
-          {(ANIMS[value.type].dx || ANIMS[value.type].dy) && !ANIMS[value.type].mask && <Slider label="Distance" min={10} max={600} step={5} value={value.distance} onChange={(v) => up("distance", v)} />}
-          {value.type !== "typewriter" && <EaseControl value={value.ease} onChange={(v) => up("ease", v)} />}
-          {isOut && <p className="hint">The out animation plays at the end of the clip.</p>}
-        </>
-      )}
-    </Card>
-  );
-}
-
-function WeightSelect({ font, value, onChange, label = "Weight" }) {
-  const ws = weightsFor(font);
-  const opts = ws.map((w) => [String(w), WEIGHT_NAMES[w] || String(w)]);
-  if (!ws.includes(Number(value))) opts.unshift([String(value), WEIGHT_NAMES[value] || String(value)]);
-  return <Select value={String(value)} onChange={(v) => onChange(Number(v))} aria-label={label} options={opts} />;
-}
-
 export default function TextTab({ seq }) {
   const run = useRun();
   const toast = useToast();
@@ -138,14 +112,17 @@ export default function TextTab({ seq }) {
   const [cat, setCat] = useState(() => host.pref("textCat", "Luxury"));
   const [bg, setBg] = useState("scene");
   const [playing, setPlaying] = useState(true);
-  const [system, setSystem] = useState(COMMON_FONTS);
   const [fontGen, setFontGen] = useState(0);     // bumps when the bundled fonts finish loading
   const [custom, setCustom] = useState(() => host.textPresets());
   const [active, setActive] = useState(null);
   const [busy, setBusy] = useState(null);       // { pct, label } while rendering
   const [editing, setEditing] = useState(null);  // media path of the clip being edited
   const [naming, setNaming] = useState(null);
+  const [styleEdit, setStyleEdit] = useState(null); // name of the saved style being changed
+  const [picked, setPicked] = useState(null);    // { path, name } SUN text clip selected on the timeline
   const [installing, setInstalling] = useState(false);
+  const [fontState, setFontState] = useState(() => (host.fontsStatus ? host.fontsStatus() : null)); // { installed, total }
+  const [outMode, setOutMode] = useState(() => host.pref("textOut", "render")); // "render" | "live"
   const [brands, setBrands] = useState(() => host.pref("brands", []));
   const [brandId, setBrandId] = useState(() => host.pref("brandId", null));
   const [brandOn, setBrandOn] = useState(() => host.pref("brandOn", false));
@@ -168,23 +145,34 @@ export default function TextTab({ seq }) {
   }, [W, H, stageBox.w, stageBox.h]);
 
   useEffect(() => { let on = true; loadBundledFonts().then(() => { if (on) setFontGen((g) => g + 1); }); return () => { on = false; }; }, []);
-  useEffect(() => { host.fonts().then((list) => { if (list && list.length) setSystem([...new Set([...COMMON_FONTS.filter((f) => list.includes(f)), ...list])]); }); }, []);
   useEffect(() => { const t = setTimeout(() => host.setPref("textSpec", spec), 400); return () => clearTimeout(t); }, [spec]);
   useEffect(() => { host.setPref("textCat", cat); }, [cat]);
   useEffect(() => { host.setPref("brands", brands); }, [brands]);
   useEffect(() => { host.setPref("brandId", brandId); host.setPref("brandOn", brandOn); }, [brandId, brandOn]);
   useEffect(() => { host.setPref("safeZones", safe); }, [safe]);
+  useEffect(() => { host.setPref("textOut", outMode); }, [outMode]);
+  // watch the timeline selection: a SUN text clip can be loaded back with one click
+  useEffect(() => {
+    if (busy) return undefined;
+    let on = true, last = "";
+    const poll = async () => {
+      let r = null;
+      try { r = await host.selectedMedia(); } catch (e) { /* Premiere busy */ }
+      if (!on) return;
+      const path = r && r.ok && r.path ? r.path : "";
+      if (path === last) return;
+      last = path;
+      const saved = path ? host.loadTextSpec(path) : null;
+      setPicked(saved && saved.kind !== "captions" ? { path, name: r.name || "text clip", spec: saved } : null);
+    };
+    poll();
+    const tm = setInterval(poll, 1500);
+    return () => { on = false; clearInterval(tm); };
+  }, [busy]);
   const brand = brands.find((b) => b.id === brandId) || brands[0] || null;
   const activeBrand = brandOn ? brand : null;
 
-  const fontGroups = useMemo(() => {
-    const bundled = new Set(BUNDLED_FONTS.map((f) => f.family));
-    return [
-      ...FONT_CATEGORIES.map((c) => ({ label: c, fonts: BUNDLED_FONTS.filter((f) => f.cat === c).map((f) => f.family) })),
-      { label: "Installed", fonts: system.filter((f) => !bundled.has(f)) },
-    ];
-  }, [system]);
-  const fontCats = [...FONT_CATEGORIES, "Installed"];
+  const { fontGroups, fontCats } = useFontGroups();
 
   const up = (path, v) => setSpec((s) => set(s, path, v));
   const total = Math.max(spec.duration, minDuration(spec));
@@ -205,6 +193,18 @@ export default function TextTab({ seq }) {
   const applyPreset = (p) => {
     const base = activeBrand && !p.custom ? applyBrand(p.spec, activeBrand) : p.spec;
     setSpec((s) => normalizeSpec({ ...base, text: base.text || s.text })); setActive(p.name); setPlaying(true);
+    if (!p.custom || p.name !== styleEdit) setStyleEdit(null);
+  };
+  /** Open a saved style for changes; Save then updates it instead of making a copy. */
+  const editStyle = (p) => {
+    setSpec(normalizeSpec(p.spec)); setActive(p.name); setStyleEdit(p.name); setView("text"); setPlaying(true);
+    toast(`Editing "${p.name}". Change it, then press Save to update the style.`);
+  };
+  const saveStyle = (name) => {
+    let list = host.saveTextPreset(name, spec);
+    if (styleEdit && styleEdit !== name) list = host.deleteTextPreset(styleEdit);   // renamed
+    setCustom(list.slice()); setNaming(null); setStyleEdit(null); setActive(name); setCat("My Styles"); setView("styles");
+    toast(styleEdit ? `Style "${name}" updated` : "Style saved");
   };
 
   /* ── direct manipulation on the preview ── */
@@ -281,6 +281,11 @@ export default function TextTab({ seq }) {
 
   const addToTimeline = async () => {
     if (!seq) { toast("Open a sequence in Premiere first.", "bad"); return; }
+    if (outMode === "live") {
+      await loadBundledFonts();
+      await run(host.placeLiveText(liveParams(spec, W, H), { dur: total, w: W, h: H }), (r) => `Live text added to ${r.track}. Select it and edit it in Premiere's Properties panel.`);
+      return;
+    }
     setBusy({ pct: 0, label: "Starting…" });
     try {
       const file = await renderClip();
@@ -288,28 +293,46 @@ export default function TextTab({ seq }) {
     } catch (e) { toast(e.message, "bad"); }
     setBusy(null);
   };
+  /** Re-render and swap the media of the clip being edited, so the same clip on the timeline changes. */
   const updateClip = async () => {
     if (!seq || !editing) return;
     setBusy({ pct: 0, label: "Starting…" });
     try {
       const file = await renderClip();
-      if (file) { const r = await run(host.replaceMedia(editing, file), "Clip updated on the timeline"); if (r && r.ok) setEditing(file); }
+      if (file) {
+        const r = await run(host.replaceMedia(editing.path, file, total), "Clip updated on the timeline");
+        if (r && r.ok) { setEditing({ ...editing, path: file }); setPicked(null); }
+      }
     } catch (e) { toast(e.message, "bad"); }
     setBusy(null);
   };
+  const startEditing = (path, name, saved) => {
+    setSpec(normalizeSpec(saved)); setEditing({ path, name }); setView("text"); setActive(null); setStyleEdit(null); setPicked(null);
+    toast("Loaded the clip. Change it, then press Update clip.");
+  };
   const loadSelected = async () => {
+    if (picked) { startEditing(picked.path, picked.name, picked.spec); return; }
     const r = await host.selectedMedia();
     const saved = r && r.ok && r.path ? host.loadTextSpec(r.path) : null;
-    if (!saved) { toast("Select a text clip that was made with SUN, then try again.", "bad"); return; }
-    setSpec(normalizeSpec(saved)); setEditing(r.path); setView("text"); setActive(null);
-    toast("Loaded the selected clip. Change it, then press Update clip.");
+    if (!saved || saved.kind === "captions") { toast("Select a text clip that was made with SUN, then try again.", "bad"); return; }
+    startEditing(r.path, r.name, saved);
   };
   const installFonts = async () => {
     if (!host.installFonts) { toast("Font install is only available inside Premiere.", "bad"); return; }
     setInstalling(true);
-    await run(host.installFonts(), (r) => (r.installed ? `Installed ${r.installed} font files. Restart Premiere to use them in the Essential Graphics panel.` : "All SUN fonts are already installed."));
+    await run(host.installFonts(), (r) => (r.installed ? `Installed ${r.installed} font files. Restart Premiere to use them in Premiere's own titles.` : "All SUN fonts are already installed."));
     setInstalling(false);
+    if (host.fontsStatus) setFontState(host.fontsStatus());
   };
+  const fontsReady = fontState && fontState.total > 0 && fontState.installed >= fontState.total;
+  const fontsCard = fontsReady ? (
+    <div className="fonts-ok"><Check size={14} /><span className="grow">All {BUNDLED_FONTS.length} SUN fonts are installed in Windows.</span><Btn size="sm" kind="ghost" disabled={installing} onClick={installFonts}>{installing ? "Checking…" : "Reinstall"}</Btn></div>
+  ) : (
+    <Card title="Use SUN fonts in Premiere">
+      <p className="hint">Renders always use the bundled fonts. Install them in Windows to use them in Premiere’s own titles and in SUN live text. They install for your user only, so no admin rights are needed.{fontState && fontState.installed > 0 ? ` ${fontState.installed} of ${fontState.total} font files are installed.` : ""}</p>
+      <Btn icon={HardDriveDownload} disabled={installing} onClick={installFonts}>{installing ? "Installing…" : fontState && fontState.installed > 0 ? "Install the missing fonts" : `Install ${BUNDLED_FONTS.length} fonts`}</Btn>
+    </Card>
+  );
 
   const presets = cat === "My Styles" ? custom : TEXT_PRESETS.filter((p) => p.cat === cat);
 
@@ -322,7 +345,7 @@ export default function TextTab({ seq }) {
         <button type="button" aria-label="Change preview background" title={"Background: " + bg} onClick={() => setBg(BGS[(BGS.indexOf(bg) + 1) % BGS.length])}><Square size={13} /></button>
         <button type="button" aria-label={playing ? "Pause preview" : "Play preview"} onClick={() => setPlaying((p) => !p)}>{playing ? <Pause size={13} /> : <Play size={13} />}</button>
       </div>
-      <span className="tag">{W}×{H} · {total.toFixed(1)}s{editing ? " · editing clip" : ""}</span>
+      <span className="tag">{W}×{H} · {total.toFixed(1)}s{editing ? " · editing " + editing.name : styleEdit ? " · style " + styleEdit : ""}</span>
       <div className="scrub"><i ref={scrub} /></div>
     </div>
   );
@@ -334,22 +357,45 @@ export default function TextTab({ seq }) {
     </div>
   ) : naming !== null ? (
     <div className="foot">
-      <input className="input grow" autoFocus placeholder="Style name" value={naming} onChange={(e) => setNaming(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setNaming(null); }} />
-      <Btn kind="primary" disabled={!naming.trim()} onClick={() => { setCustom(host.saveTextPreset(naming.trim(), spec).slice()); setNaming(null); setCat("My Styles"); setView("styles"); toast("Style saved"); }}>Save</Btn>
+      <input className="input grow" autoFocus placeholder="Style name" value={naming} onChange={(e) => setNaming(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setNaming(null); if (e.key === "Enter" && naming.trim()) saveStyle(naming.trim()); }} />
+      <Btn kind="primary" disabled={!naming.trim()} onClick={() => saveStyle(naming.trim())}>{styleEdit && naming.trim() === styleEdit ? "Update" : "Save"}</Btn>
       <Btn kind="ghost" onClick={() => setNaming(null)}>Cancel</Btn>
     </div>
   ) : (
-    <div className="foot">
-      <Btn kind="primary" size="lg" className="grow" icon={Plus} onClick={addToTimeline} title="Render this text and place it on a free track at the playhead">Add to timeline</Btn>
-      {editing
-        ? <Btn size="lg" icon={RefreshCw} onClick={updateClip} title="Re-render and swap the clip you loaded">Update</Btn>
-        : <Btn size="lg" icon={Download} onClick={loadSelected} title="Load the design of the selected SUN text clip so you can change it" aria-label="Edit selected clip">Edit</Btn>}
-      <Btn size="lg" icon={Save} onClick={() => setNaming("")} aria-label="Save style" title="Save this design as a reusable style" />
+    <div className="foot-wrap">
+      {!editing && (
+        <div className="out-mode">
+          <Seg value={outMode} onChange={setOutMode} options={[["render", "Rendered clip"], ["live", "Live text"]]} />
+          <span className="hint">{outMode === "live" ? "Premiere text you edit in the Properties panel. Keeps font, size, colour, outline, shadow, position and the entrance." + (fontsReady ? "" : " Install the SUN fonts (Text tab) so Premiere has the same fonts.") : "Every effect: gradients, 3D, glow, per-word animation."}</span>
+        </div>
+      )}
+      <div className="foot">
+        {editing ? (
+          <>
+            <Btn kind="primary" size="lg" className="grow" icon={RefreshCw} onClick={updateClip} title={"Re-render and update " + editing.name + " on the timeline"}>Update clip</Btn>
+            <Btn size="lg" icon={Plus} onClick={addToTimeline} title="Keep the original clip and add this design as a new clip">Add as new</Btn>
+            <Btn size="lg" kind="ghost" icon={X} onClick={() => setEditing(null)} aria-label="Stop editing the clip" title="Stop editing the clip" />
+          </>
+        ) : (
+          <>
+            <Btn kind="primary" size="lg" className="grow" icon={Plus} onClick={addToTimeline} title={outMode === "live" ? "Place live text you can edit in Premiere" : "Render this text and place it on a free track at the playhead"}>Add to timeline</Btn>
+            {outMode === "render" && <Btn size="lg" icon={Download} onClick={loadSelected} title="Load the design of the selected SUN text clip so you can change it" aria-label="Edit selected clip">Edit</Btn>}
+          </>
+        )}
+        <Btn size="lg" icon={Save} onClick={() => setNaming(styleEdit || "")} aria-label={styleEdit ? "Update style" : "Save style"} title={styleEdit ? `Update the style "${styleEdit}"` : "Save this design as a reusable style"} />
+      </div>
     </div>
   );
 
   const controls = (
     <>
+      {picked && (!editing || picked.path !== editing.path) && (
+        <div className="picked">
+          <Pencil size={14} />
+          <span className="grow"><b>{picked.name}</b> is selected on the timeline</span>
+          <Btn size="sm" kind="primary" onClick={() => startEditing(picked.path, picked.name, picked.spec)}>Edit this clip</Btn>
+        </div>
+      )}
       <Seg value={view} onChange={setView} options={[["styles", "Styles"], ["text", "Text"], ["look", "Look"], ["animate", "Animate"]]} />
 
       {view === "styles" && (
@@ -414,7 +460,8 @@ export default function TextTab({ seq }) {
                   <button key={p.name} type="button" className={cx("preset", active === p.name && "on")} style={{ animationDelay: Math.min(i, 12) * 28 + "ms" }} onClick={() => applyPreset(p)}>
                     <div className="pv">{fontGen > 0 || p.custom ? <img src={presetThumb(p, fontGen, p.custom ? null : activeBrand)} alt="" /> : <span className="skel" />}</div>
                     <div className="meta"><span>{p.name}</span>{p.spec.font && <em>{p.spec.font}</em>}</div>
-                    {p.custom && <i className="del" role="button" aria-label={"Delete style " + p.name} onClick={(e) => { e.stopPropagation(); setCustom(host.deleteTextPreset(p.name).slice()); }}><X size={11} /></i>}
+                    {p.custom && <i className="edit" role="button" aria-label={"Edit style " + p.name} title="Edit this style" onClick={(e) => { e.stopPropagation(); editStyle(p); }}><Pencil size={11} /></i>}
+                    {p.custom && <i className="del" role="button" aria-label={"Delete style " + p.name} title="Delete this style" onClick={(e) => { e.stopPropagation(); if (styleEdit === p.name) setStyleEdit(null); setCustom(host.deleteTextPreset(p.name).slice()); }}><X size={11} /></i>}
                   </button>
                 ))}
               </div>
@@ -422,151 +469,7 @@ export default function TextTab({ seq }) {
         </>
       )}
 
-      {view === "text" && (
-        <>
-          <Card title="Text">
-            <textarea className="input" rows={3} value={spec.text} onChange={(e) => up("text", e.target.value)} aria-label="Text" spellCheck={false} />
-            <p className="hint">Wrap words in *stars* to make them accent words.</p>
-            <FontPicker value={spec.font} onChange={(f) => { up("font", f); const ws = weightsFor(f); if (!ws.includes(spec.weight)) up("weight", ws.reduce((a, b) => (Math.abs(b - spec.weight) < Math.abs(a - spec.weight) ? b : a))); }} groups={fontGroups} categories={fontCats} />
-            <div className="row">
-              <div className="grow"><WeightSelect font={spec.font} value={spec.weight} onChange={(v) => up("weight", v)} /></div>
-              <div className="seg" style={{ flex: "none" }}>
-                {[["left", AlignLeft], ["center", AlignCenter], ["right", AlignRight]].map(([a, I]) => <button key={a} type="button" aria-label={"Align " + a} className={spec.align === a ? "on" : ""} style={{ width: 32, flex: "none" }} onClick={() => up("align", a)}><I size={13} /></button>)}
-              </div>
-            </div>
-            <div className="row">
-              <Toggle label="UPPERCASE" checked={spec.upper} onChange={(v) => up("upper", v)} />
-              <Toggle label="Italic" checked={spec.italic} onChange={(v) => up("italic", v)} />
-            </div>
-            <Slider label="Size" min={20} max={400} value={spec.size} onChange={(v) => up("size", v)} />
-            <Slider label="Letter spacing" min={-10} max={60} step={0.5} value={spec.tracking} onChange={(v) => up("tracking", v)} />
-            <Slider label="Line height" min={0.7} max={2} step={0.01} value={spec.lineHeight} onChange={(v) => up("lineHeight", v)} />
-            <Slider label="Wrap width" min={0.3} max={1} step={0.01} value={spec.wrap} onChange={(v) => up("wrap", v)} />
-          </Card>
-          <Card title="Accent words" right={<Toggle label="Own typeface" checked={spec.accentType.on} onChange={(v) => up("accentType.on", v)} />}>
-            <Color label="Accent color" value={spec.accent} onChange={(v) => up("accent", v)} />
-            {spec.accentType.on
-              ? <>
-                <FontPicker value={spec.accentType.font} onChange={(f) => { up("accentType.font", f); const ws = weightsFor(f); if (!ws.includes(spec.accentType.weight)) up("accentType.weight", ws[0]); }} groups={fontGroups} categories={fontCats} />
-                <div className="row">
-                  <div className="grow"><WeightSelect font={spec.accentType.font} value={spec.accentType.weight} onChange={(v) => up("accentType.weight", v)} label="Accent weight" /></div>
-                  <Toggle label="Italic" checked={spec.accentType.italic} onChange={(v) => up("accentType.italic", v)} />
-                </div>
-                <Slider label="Accent size" min={0.4} max={4} step={0.01} value={spec.accentType.scale} onChange={(v) => up("accentType.scale", v)} />
-              </>
-              : <p className="hint">Turn on to set *starred* words in a second font, like a script word under a serif title.</p>}
-          </Card>
-          <Card title="Placement">
-            <Slider label="Scale" min={0.2} max={3} step={0.01} value={spec.scale} onChange={(v) => up("scale", v)} />
-            <Slider label="Position X" min={0} max={1} step={0.005} value={spec.x} onChange={(v) => up("x", v)} />
-            <Slider label="Position Y" min={0} max={1} step={0.005} value={spec.y} onChange={(v) => up("y", v)} />
-            <Slider label="Rotation" min={-45} max={45} step={0.5} value={spec.rotation} onChange={(v) => up("rotation", v)} />
-            <Slider label="Clip length" min={0.5} max={15} step={0.1} value={spec.duration} onChange={(v) => up("duration", v)} unit="seconds" />
-          </Card>
-          <Card title="Use SUN fonts in Premiere">
-            <p className="hint">Renders always use the bundled fonts. Install them in Windows to type with them in Premiere’s own titles and the Essential Graphics panel too. They install for your user only, so no admin rights are needed.</p>
-            <Btn icon={HardDriveDownload} disabled={installing} onClick={installFonts}>{installing ? "Installing…" : `Install ${BUNDLED_FONTS.length} fonts`}</Btn>
-          </Card>
-        </>
-      )}
-
-      {view === "look" && (
-        <>
-          <Card title="Color">
-            <Seg value={spec.fill.type} onChange={(v) => up("fill.type", v)} options={[["solid", "Solid"], ["gradient", "Gradient"]]} />
-            {spec.fill.type === "solid"
-              ? <div className="cols2"><Color label="Fill" value={spec.fill.color} onChange={(v) => up("fill.color", v)} /><Color label="Accent" value={spec.accent} onChange={(v) => up("accent", v)} /></div>
-              : <>
-                <div className="cols3"><Color label="From" value={spec.fill.from} onChange={(v) => up("fill.from", v)} />{spec.fill.stops === 3 && <Color label="Middle" value={spec.fill.mid} onChange={(v) => up("fill.mid", v)} />}<Color label="To" value={spec.fill.to} onChange={(v) => up("fill.to", v)} /></div>
-                <div className="row"><Toggle label="Metallic (3 colours)" checked={spec.fill.stops === 3} onChange={(v) => up("fill.stops", v ? 3 : 2)} /><span className="grow" /><div style={{ width: 120 }}><Color label="Accent" value={spec.accent} onChange={(v) => up("accent", v)} /></div></div>
-                <Slider label="Angle" min={0} max={360} value={spec.fill.angle} onChange={(v) => up("fill.angle", v)} />
-              </>}
-          </Card>
-          <Card title="Shadow / glow" right={<Toggle label="" checked={spec.shadow.on} onChange={(v) => up("shadow.on", v)} />}>
-            {spec.shadow.on && <><Color label="Shadow color" value={spec.shadow.color} onChange={(v) => up("shadow.color", v)} />
-              <Slider label="Opacity" min={0} max={1} step={0.01} value={spec.shadow.opacity} onChange={(v) => up("shadow.opacity", v)} />
-              <Slider label="Blur" min={0} max={80} value={spec.shadow.blur} onChange={(v) => up("shadow.blur", v)} />
-              <Slider label="Offset X" min={-40} max={40} value={spec.shadow.x} onChange={(v) => up("shadow.x", v)} />
-              <Slider label="Offset Y" min={-40} max={40} value={spec.shadow.y} onChange={(v) => up("shadow.y", v)} /></>}
-          </Card>
-          <Card title="Highlight accent words" right={<Toggle label="" checked={spec.mark.on} onChange={(v) => up("mark.on", v)} />}>
-            {spec.mark.on
-              ? <><Color label="Highlight color" value={spec.mark.color} onChange={(v) => up("mark.color", v)} />
-                <Slider label="Opacity" min={0} max={1} step={0.01} value={spec.mark.opacity} onChange={(v) => up("mark.opacity", v)} />
-                <Slider label="Height" min={0.1} max={1.2} step={0.01} value={spec.mark.height} onChange={(v) => up("mark.height", v)} />
-                <Slider label="Padding" min={0} max={60} value={spec.mark.pad} onChange={(v) => up("mark.pad", v)} />
-                <Slider label="Roundness" min={0} max={60} value={spec.mark.radius} onChange={(v) => up("mark.radius", v)} /></>
-              : <p className="hint">A marker bar sweeps in behind each *starred* word.</p>}
-          </Card>
-          <Card title="Lines" right={<Toggle label="" checked={spec.rule.on} onChange={(v) => up("rule.on", v)} />}>
-            {spec.rule.on
-              ? <><Seg value={spec.rule.mode} onChange={(v) => up("rule.mode", v)} options={[["both", "Above + below"], ["above", "Above"], ["below", "Below"], ["sides", "Sides"]]} />
-                <Color label="Line color" value={spec.rule.color} onChange={(v) => up("rule.color", v)} />
-                <Slider label="Opacity" min={0} max={1} step={0.01} value={spec.rule.opacity} onChange={(v) => up("rule.opacity", v)} />
-                <Slider label="Thickness" min={0.5} max={12} step={0.5} value={spec.rule.width} onChange={(v) => up("rule.width", v)} />
-                <Slider label="Length" min={0.1} max={1.5} step={0.01} value={spec.rule.length} onChange={(v) => up("rule.length", v)} />
-                <Slider label="Gap" min={0} max={120} value={spec.rule.gap} onChange={(v) => up("rule.gap", v)} /></>
-              : <p className="hint">Thin editorial lines that draw out from the centre.</p>}
-          </Card>
-          <Card title="Outline" right={<Toggle label="" checked={spec.stroke.on} onChange={(v) => up("stroke.on", v)} />}>
-            {spec.stroke.on && <>
-              <Seg value={spec.stroke.type} onChange={(v) => up("stroke.type", v)} options={[["solid", "Solid"], ["gradient", "Gradient"]]} />
-              {spec.stroke.type === "gradient"
-                ? <div className="cols2"><Color label="From" value={spec.stroke.from} onChange={(v) => up("stroke.from", v)} /><Color label="To" value={spec.stroke.to} onChange={(v) => up("stroke.to", v)} /></div>
-                : <Color label="Outline color" value={spec.stroke.color} onChange={(v) => up("stroke.color", v)} />}
-              <Slider label="Width" min={1} max={40} step={0.5} value={spec.stroke.width} onChange={(v) => up("stroke.width", v)} />
-            </>}
-          </Card>
-          <Card title="Second outline" right={<Toggle label="" checked={spec.stroke2.on} onChange={(v) => up("stroke2.on", v)} />}>
-            {spec.stroke2.on ? <><Color label="Outer color" value={spec.stroke2.color} onChange={(v) => up("stroke2.color", v)} /><Slider label="Width" min={2} max={60} step={0.5} value={spec.stroke2.width} onChange={(v) => up("stroke2.width", v)} /></>
-              : <p className="hint">A wider outline behind the first one, for sticker-style text.</p>}
-          </Card>
-          <Card title="3D depth" right={<Toggle label="" checked={spec.extrude.on} onChange={(v) => up("extrude.on", v)} />}>
-            {spec.extrude.on ? <><Color label="Side color" value={spec.extrude.color} onChange={(v) => up("extrude.color", v)} />
-              <Slider label="Depth" min={1} max={60} value={spec.extrude.depth} onChange={(v) => up("extrude.depth", v)} />
-              <Slider label="Direction" min={0} max={360} value={spec.extrude.angle} onChange={(v) => up("extrude.angle", v)} />
-              <Toggle label="Shade the sides" checked={spec.extrude.fade} onChange={(v) => up("extrude.fade", v)} /></>
-              : <p className="hint">Extrudes the letters into solid 3D blocks.</p>}
-          </Card>
-          <Card title="Neon glow" right={<Toggle label="" checked={spec.glow.on} onChange={(v) => up("glow.on", v)} />}>
-            {spec.glow.on ? <><Color label="Glow color" value={spec.glow.color} onChange={(v) => up("glow.color", v)} /><Slider label="Strength" min={2} max={80} value={spec.glow.strength} onChange={(v) => up("glow.strength", v)} /></>
-              : <p className="hint">A double glow like a lit neon tube. Pair it with Flicker under Animate.</p>}
-          </Card>
-          <Card title="Shine sweep" right={<Toggle label="" checked={spec.shine.on} onChange={(v) => up("shine.on", v)} />}>
-            {spec.shine.on ? <><Color label="Shine color" value={spec.shine.color} onChange={(v) => up("shine.color", v)} />
-              <Slider label="Opacity" min={0.1} max={1} step={0.01} value={spec.shine.opacity} onChange={(v) => up("shine.opacity", v)} />
-              <Slider label="Band width" min={0.05} max={0.6} step={0.01} value={spec.shine.width} onChange={(v) => up("shine.width", v)} />
-              <Slider label="Speed" min={0.1} max={3} step={0.05} value={spec.shine.speed} onChange={(v) => up("shine.speed", v)} /></>
-              : <p className="hint">A light band glides across the letters, like chrome or gold.</p>}
-          </Card>
-          <Card title="Karaoke highlight" right={<Toggle label="" checked={spec.sweep.on} onChange={(v) => up("sweep.on", v)} />}>
-            {spec.sweep.on ? <><Color label="Spoken word color" value={spec.sweep.color} onChange={(v) => up("sweep.color", v)} />
-              <Slider label="Pop size" min={1} max={1.4} step={0.01} value={spec.sweep.scale} onChange={(v) => up("sweep.scale", v)} />
-              <Toggle label="Keep words lit after they are spoken" checked={spec.sweep.keep} onChange={(v) => up("sweep.keep", v)} /></>
-              : <p className="hint">Words light up one after another across the clip. Auto captions time this to the speech.</p>}
-          </Card>
-          <Card title="Background box" right={<Toggle label="" checked={spec.box.on} onChange={(v) => up("box.on", v)} />}>
-            {spec.box.on && <><Seg value={spec.box.mode} onChange={(v) => up("box.mode", v)} options={[["block", "One box"], ["line", "Per line"]]} />
-              <Seg value={spec.box.style} onChange={(v) => up("box.style", v)} options={[["solid", "Solid"], ["glass", "Glass"], ["outline", "Outline"]]} />
-              <Color label="Box color" value={spec.box.color} onChange={(v) => up("box.color", v)} />
-              <Slider label="Opacity" min={0} max={1} step={0.01} value={spec.box.opacity} onChange={(v) => up("box.opacity", v)} />
-              <Slider label="Padding X" min={0} max={120} value={spec.box.padX} onChange={(v) => up("box.padX", v)} />
-              <Slider label="Padding Y" min={0} max={120} value={spec.box.padY} onChange={(v) => up("box.padY", v)} />
-              <Slider label="Roundness" min={0} max={200} value={spec.box.radius} onChange={(v) => up("box.radius", v)} /></>}
-          </Card>
-        </>
-      )}
-
-      {view === "animate" && (
-        <>
-          <AnimSide label="Animate in" value={spec.in} onChange={(v) => up("in", v)} />
-          <AnimSide label="Animate out" value={spec.out} onChange={(v) => up("out", v)} isOut />
-          <Card title="Motion while on screen">
-            <Pick value={spec.loop.type} onChange={(v) => up("loop.type", v)} options={Object.entries(LOOPS)} />
-            {spec.loop.type !== "none" && <><Slider label="Amount" min={1} max={60} value={spec.loop.amount} onChange={(v) => up("loop.amount", v)} /><Slider label="Speed" min={0.2} max={4} step={0.1} value={spec.loop.speed} onChange={(v) => up("loop.speed", v)} /></>}
-          </Card>
-        </>
-      )}
+      {(view === "text" || view === "look" || view === "animate") && <StyleControls view={view} spec={spec} up={up} fontGroups={fontGroups} fontCats={fontCats} extra={view === "text" ? fontsCard : null} />}
     </>
   );
 

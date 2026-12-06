@@ -7,6 +7,7 @@ An editing toolkit that lives inside Adobe Premiere Pro, built for short-form vi
 | Tab | What it does |
 |---|---|
 | **Library** | About 600 bundled assets: sound effects, elements (arrows, scribbles, badges, bubbles, icons, frames, animated stickers), overlays (light leaks, bokeh, film grain, dust, particles, VHS), transitions, backgrounds and LUTs. Search, favorites, recents, and **My Assets** for your own files. |
+| **Captions** | Transcribe speech, import an SRT, or type captions; fix words and timing, style them like titles, then add them as one rendered clip, as live Premiere text, as a native caption track or as an .srt. |
 | **Text** | Design animated text with a live preview: font, size, color or gradient, border, shadow/glow, background box, position, scale, rotation, in/out animation by line, word or letter, overshoot, bounce or a custom bezier curve. **Add to timeline** renders a transparent clip at sequence resolution. |
 | **Motion** | Animate the selected clips: slide, pop, zoom, spin, drop, fade, with overshoot (amplitude, frequency, decay) or a custom curve; shake, pulse, float, wiggle and punch-zoom effects; and "apply curve to my keyframes". |
 | **Guides** | Instagram Reels, TikTok and YouTube Shorts overlays showing the app's interface and safe zone, feed crops, and custom composition guides. Apply, hide/show and remove from the panel. |
@@ -25,7 +26,9 @@ The installer contains everything, so it can be shared as a single file. Windows
 
 ## Things to know
 
-- **Text clips** are rendered video (ProRes 4444 with alpha), not live text. To change one, select it on the timeline, open the Text tab and press **Edit**, adjust, then **Update clip**.
+- **Text and captions come out two ways.** *Rendered clip* (ProRes 4444 with alpha) keeps every effect. To change one later, select it on the timeline: the Text or Captions tab offers **Edit this clip**; adjust, then **Update clip** changes the same clip in place. *Live text* places native Premiere text you edit afterwards in Premiere's **Properties** panel (text, font, size, fill, stroke, shadow), like a title made with the Type tool; it keeps the font, colours, outline, shadow, position and entrance, but not gradients, 3D, glow or per-word animation. Live text is built from Premiere's own Basic Title template, and needs the SUN fonts installed (Text tab).
+- **Captions** can come from speech (transcribe the selected clip), an imported **.srt / .vtt** file, or lines you type. Every caption's text and start/end time can be edited, added or deleted before it goes on the timeline, and styled with the same font, look and animation controls as the Text tab.
+- **My Styles**: hover a saved style and press the pencil to change it; Save then updates that style.
 - **Adjustment layers**: Premiere has no scripting call to create one from nothing. The first time, make one with **File > New > Adjustment Layer**; SUN then saves a template and brings it into every later project by itself.
 - **Guides** are ordinary clips on the top track. Hide or remove them before exporting.
 - **Unnest** restores the inner clips with their position, scale, rotation, opacity and blend mode. Other effects stay inside the nested sequence.
