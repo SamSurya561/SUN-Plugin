@@ -2,6 +2,19 @@
 
 All notable changes to the SUN Plugin will be documented in this file.
 
+## [1.1.0] - 2026-12-06
+
+### Added
+- **Live text**: titles and captions can be placed as native Premiere text, editable afterwards in the Properties panel (text, font, size, fill, outline, shadow), like a title made with the Type tool. SUN writes a small template per title from Premiere's own Basic Title and keyframes the entrance.
+- **Captions from SRT or typed lines**: import .srt / .vtt subtitles or type captions one per line, as well as transcribing speech.
+- **Caption editor**: edit each caption's text, start and end, add or delete captions, and style them with the full Text tab controls (font, look, animation).
+- **Edit clips in place**: selecting a SUN text or captions clip on the timeline offers "Edit this clip"; Update clip changes that same clip and its length.
+- **Editable My Styles**: change a saved style with the pencil and update or rename it.
+
+### Fixed
+- Caption edits that changed the number of words were ignored and the original words were shown.
+- "Install 80 fonts" kept showing after the fonts were installed.
+
 ## [1.0.0] - 2026-11-11
 
 A full redesign. The panel is now six tabs: Library, Text, Motion, Guides, Tools and Download.

@@ -1,6 +1,6 @@
 {
   "name": "sun-plugin-ui",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "SUN Plugin: assets, animated text, motion, guides and editing shortcuts for Adobe Premiere Pro",
   "private": true,
   "main": "src/ui/index.html",

@@ -7,7 +7,7 @@
 ; Sets:        HKCU\Software\Adobe\CSXS.* PlayerDebugMode=1   (unsigned extension)
 
 #define MyAppName "SUN Plugin"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "SUN Plugin"
 #define ExtensionId "com.sun.plugin"
 
